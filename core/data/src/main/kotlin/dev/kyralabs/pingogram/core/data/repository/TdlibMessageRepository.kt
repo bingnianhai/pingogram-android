@@ -20,27 +20,17 @@ import dev.kyralabs.pingogram.core.domain.model.MessageContent
 import dev.kyralabs.pingogram.core.domain.model.MessageTopic
 import dev.kyralabs.pingogram.core.domain.model.ReplyTarget
 import dev.kyralabs.pingogram.core.domain.model.SendOptions
-import dev.kyralabs.pingogram.core.domain.repository.LocalMessageKey
-import dev.kyralabs.pingogram.core.domain.repository.LocalMessageTextRepository
-import dev.kyralabs.pingogram.core.domain.repository.LocalMessageTextState
 import dev.kyralabs.pingogram.core.domain.repository.MessageRepository
-import dev.kyralabs.pingogram.core.domain.repository.withLocalText
-import dev.kyralabs.pingogram.core.tdlib.AccountSlot
 import dev.kyralabs.pingogram.core.tdlib.TdlibClient
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -81,8 +71,6 @@ class TdlibMessageRepository
     @Inject
     constructor(
         private val client: TdlibClient,
-        slot: AccountSlot,
-        localMessageText: LocalMessageTextRepository,
         @ApplicationScope private val scope: CoroutineScope,
         private val linkPreviews: SecretChatLinkPreviews,
         // Null where links go as written; the app always has one.
@@ -92,13 +80,6 @@ class TdlibMessageRepository
     ) : MessageRepository,
         TdlibUpdateCache {
         private val store = UpdateStore(client, scope, HISTORY_UPDATES, HistoryCache(), HistoryCache::reduce)
-
-        // Stage 9.7: this account's local message-text rewrites, applied to every message this
-        // repository hands out, and mirrored into LocalMessageTextState for previews. The windows
-        // keep the real messages; only what leaves here is rewritten, on this device only.
-        private val overrides: StateFlow<Map<LocalMessageKey, String>> =
-            localMessageText.overrides(slot.index.coerceAtLeast(0))
-                .stateIn(scope, SharingStarted.Eagerly, initialValue = emptyMap())
 
         private val loads = HistoryLoads(store, scope)
 
@@ -136,10 +117,7 @@ class TdlibMessageRepository
                 store.update { cache -> cache.observing(key) }
                 try {
                     emitAll(
-                        combine(store.state, overrides) { cache, local ->
-                            LocalMessageTextState.update(local)
-                            cache.windows[key]?.history?.withLocalText(local)
-                        }.mapNotNull { it }.distinctUntilChanged(),
+                        store.state.mapNotNull { it.windows[key]?.history }.distinctUntilChanged(),
                     )
                 } finally {
                     store.update { cache -> cache.releasing(key) }
@@ -152,7 +130,7 @@ class TdlibMessageRepository
         ): Message? =
             store.state.value.windows.firstNotNullOfOrNull { (key, window) ->
                 val shown = key.chatId == chatId && window.collectors > 0
-                if (shown) window.messages.firstOrNull { it.id == messageId }?.withLocalText(overrides.value) else null
+                if (shown) window.messages.firstOrNull { it.id == messageId } else null
             }
 
         override suspend fun loadOlder(
@@ -401,10 +379,10 @@ class TdlibMessageRepository
             store.state.value
                 .windowsOf(chatId)
                 .firstNotNullOfOrNull { it.repliedTo(messageId) }
-                ?.let { return Outcome.Success(it.withLocalText(overrides.value)) }
+                ?.let { return Outcome.Success(it) }
             val replied = client.request(TdApi.GetRepliedMessage(chatId, messageId)).map { it.toMessage() }
             replied.onSuccess { message -> store.update { cache -> cache.keepingReplied(chatId, message) } }
-            return replied.map { it.withLocalText(overrides.value) }
+            return replied
         }
 
         /** The message from the chat's window, loaded or kept there, else `getMessage`. */
@@ -415,9 +393,8 @@ class TdlibMessageRepository
             store.state.value
                 .windowsOf(chatId)
                 .firstNotNullOfOrNull { it.message(messageId) }
-                ?.let { return Outcome.Success(it.withLocalText(overrides.value)) }
-            return client.request(TdApi.GetMessage(chatId, messageId))
-                .map { it.toMessage().withLocalText(overrides.value) }
+                ?.let { return Outcome.Success(it) }
+            return client.request(TdApi.GetMessage(chatId, messageId)).map { it.toMessage() }
         }
 
         /**
@@ -516,13 +493,6 @@ internal fun SendOptions.toTdOptions(): TdApi.MessageSendOptions =
         if (suggestAsPost) options.suggestedPostInfo = TdApi.InputSuggestedPostInfo(null, 0)
     }
 
-/** [this] history with the local rewrites of [local] applied (stage 9.7); itself without any for its chat. */
-private fun ChatHistory.withLocalText(local: Map<LocalMessageKey, String>): ChatHistory =
-    if (local.isEmpty() || messages.none { LocalMessageKey(it.chatId, it.id) in local }) {
-        this
-    } else {
-        copy(messages = messages.map { it.withLocalText(local) }.toImmutableList())
-    }
 
 /** The updates its store's reducer handles. */
 private val HISTORY_UPDATES: Set<KClass<out TdApi.Update>> =

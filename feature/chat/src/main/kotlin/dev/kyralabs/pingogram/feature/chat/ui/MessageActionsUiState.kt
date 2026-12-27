@@ -170,9 +170,6 @@ enum class MessageAction {
     /** Edit how the sender looks on this device only (stage 9.6); another user's message only. */
     EditLocalIdentity,
 
-    /** Rewrite what the message says on this device only (stage 9.7); another's text or caption only. */
-    EditLocalMessageText,
-
     /** Bookmark it on this device, with tags and a note (`bookmarks.BookmarkSheetViewModel`, the owner's board 34). */
     Bookmark,
 

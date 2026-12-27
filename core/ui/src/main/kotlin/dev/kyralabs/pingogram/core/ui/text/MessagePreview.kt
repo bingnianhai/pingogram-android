@@ -5,8 +5,6 @@ import dev.kyralabs.pingogram.core.domain.model.FormattedText
 import dev.kyralabs.pingogram.core.domain.model.Message
 import dev.kyralabs.pingogram.core.domain.model.MessageContent
 import dev.kyralabs.pingogram.core.domain.model.MessageSender
-import dev.kyralabs.pingogram.core.domain.repository.LocalMessageTextState
-import dev.kyralabs.pingogram.core.domain.repository.withLocalText
 import dev.kyralabs.pingogram.core.ui.R
 
 // One line of text for a message wherever it is shown in short (REQUIREMENTS.md FR-L2, FR-C1): the chat list, reply
@@ -31,12 +29,8 @@ fun messagePreviewText(
     myUserId: Long?,
     name: (MessageSender) -> UiText?,
 ): UiText {
-    // Stage 9.7: a locally rewritten message previews as rewritten wherever this is mapped from
-    // the real message (reply quotes, search rows, pinned bars); already-rewritten messages pass
-    // through unchanged, as the same text replaces itself.
-    val shown = message.withLocalText(LocalMessageTextState.overrides.value)
-    return when (val content = shown.content) {
-        is MessageContent.Service -> serviceText(content.action, shown, myUserId, name)
+    return when (val content = message.content) {
+        is MessageContent.Service -> serviceText(content.action, message, myUserId, name)
         else -> contentPreviewText(content)
     }
 }
