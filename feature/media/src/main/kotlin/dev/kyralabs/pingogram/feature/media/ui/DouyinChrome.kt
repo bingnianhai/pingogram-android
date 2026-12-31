@@ -34,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -343,6 +345,11 @@ private fun DouyinMoreMenu(
     val item = content.current
     val actions = content.actions
     var showsSpeeds by remember { mutableStateOf(false) }
+    // R01: however the menu closes (back handler, outside tap, item pick), the next
+    // open starts on the main page, not stranded on the speed sub-page.
+    LaunchedEffect(expanded) {
+        if (!expanded) showsSpeeds = false
+    }
     val close = {
         onExpandedChange(false)
         showsSpeeds = false
@@ -569,26 +576,32 @@ private fun DouyinProgressBar(
     playback: VideoPlayback,
     onSeek: (Float) -> Unit,
 ) {
-    var scrub by remember(playback.messageId) { mutableFloatStateOf(-1f) }
+    // Keyed by chat+message: the same message id in another chat is another video.
+    var scrub by remember(playback.chatId, playback.messageId) { mutableFloatStateOf(-1f) }
     val progress = playback.progress
     val buffered = playback.buffered
+    // R21: semantics read whole percents only, so playback ticks do not recompose
+    // the bar (or re-announce) every frame.
+    val percent by remember(progress) {
+        derivedStateOf { (progress() * 100).toInt().coerceIn(0, 100) }
+    }
     Box(
         Modifier
             .fillMaxWidth()
             .height(28.dp)
             .clearAndSetSemantics {
                 contentDescription = "播放进度"
-                stateDescription = "${(progress() * 100).toInt()}%"
-                progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f)
+                stateDescription = "$percent%"
+                progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
                 setProgress { target ->
                     onSeek(target.coerceIn(0f, 1f))
                     true
                 }
             }
-            .pointerInput(playback.messageId) {
+            .pointerInput(playback.chatId, playback.messageId) {
                 detectTapGestures { offset -> onSeek((offset.x / size.width).coerceIn(0f, 1f)) }
             }
-            .pointerInput(playback.messageId) {
+            .pointerInput(playback.chatId, playback.messageId) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset -> scrub = (offset.x / size.width).coerceIn(0f, 1f) },
                     onHorizontalDrag = { change, _ ->

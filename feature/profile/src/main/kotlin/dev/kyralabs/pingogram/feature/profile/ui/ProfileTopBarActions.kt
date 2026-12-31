@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -14,6 +13,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.CallButtonMenu
 import dev.kyralabs.pingogram.core.ui.component.LocalCallStarter
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
@@ -83,6 +84,8 @@ private fun MoreOptions(
             )
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            // Separate popup window (glass H3): inner glass must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = 0, count = 1).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                 DropdownMenuItem(
                     onClick = {
@@ -95,6 +98,7 @@ private fun MoreOptions(
                     shape = MenuDefaults.itemShape(0, 1).shape,
                     colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                 )
+            }
             }
         }
     }

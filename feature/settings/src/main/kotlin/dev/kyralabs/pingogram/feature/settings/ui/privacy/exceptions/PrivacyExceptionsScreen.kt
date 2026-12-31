@@ -162,7 +162,7 @@ private fun ExceptionRow(
         shapes = shapes,
         colors = settingsRowColors(),
         leadingContent = {
-            Avatar(photo = entry.photo, name = name, id = entry.key.id, size = MaterialTheme.sizes.leadingIconContainer)
+            Avatar(photo = entry.photo, name = name, id = entry.key.id, size = MaterialTheme.sizes.avatarSmall)
         },
         supportingContent =
             if (entry.key.isGroup) {

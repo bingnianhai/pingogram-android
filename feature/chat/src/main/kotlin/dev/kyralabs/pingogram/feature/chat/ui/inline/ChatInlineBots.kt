@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -65,7 +66,8 @@ import kotlin.time.Duration.Companion.seconds
  * - **Location** (td_api.tl `userTypeBot.need_location`): before the first query to such a bot, [locationSheet] asks
  *   whether to share the location, and the query waits for the answer ([InlineBotEvent.AnswerLocation], kept for the
  *   process in [InlineLocationConsent]); "Not now" queries without it. With consent, the device's location is found
- *   once per conversation ([LOCATION_TIMEOUT] at most, through `DeviceLocationRepository`, never without Android's
+ *   per conversation and kept [LOCATION_TTL] at most ([LOCATION_TIMEOUT] to find, through
+   `DeviceLocationRepository`, never without Android's
  *   permission) and goes with that bot's queries. It is never sent without the user's "Share location".
  * - **Sending** ([InlineBotEvent.Send]): `sendInlineQueryResultMessage` into the chat (the topic's or thread's, through
  *   [bots]), replying where the composer replies, with the result's own send options; the field clears, and comes
@@ -102,9 +104,9 @@ internal class ChatInlineBots(
     /** The bot whose question about the location shows; null while none does. */
     private val asking = MutableStateFlow<InlineBot?>(null)
 
-    /** The device's location for bots the user lets know it, once found; [located] once it was looked for. */
+    /** The device's location for bots the user lets know it, and when it was looked for (0: never). */
     private var deviceLocation: Location? = null
-    private var located = false
+    private var locatedAtMillis = 0L
 
     /** What [state] showed last, so results stay while a newer query of the same bot is on its way. */
     private var shown: InlineBotUiState? = null
@@ -262,9 +264,14 @@ internal class ChatInlineBots(
         return if (share) currentLocation() else null
     }
 
-    /** The device's location, looked for once per conversation: none without Android's permission or the location. */
+    /**
+     * The device's location, looked for once per conversation and again once [LOCATION_TTL] old, so a
+     * bot is never sent hours-old coordinates: none without Android's permission or the location.
+     */
     private suspend fun currentLocation(): Location? {
-        if (located) return deviceLocation
+        if (locatedAtMillis != 0L && System.currentTimeMillis() - locatedAtMillis < LOCATION_TTL.inWholeMilliseconds) {
+            return deviceLocation
+        }
         val device = repositories.location
         val location =
             if (device.access() == LocationAccess.None || !device.isLocationEnabled()) {
@@ -273,7 +280,7 @@ internal class ChatInlineBots(
                 withTimeoutOrNull(LOCATION_TIMEOUT) { device.locate().firstOrNull() }?.location
             }
         deviceLocation = location
-        located = true
+        locatedAtMillis = System.currentTimeMillis()
         return location
     }
 
@@ -336,6 +343,9 @@ internal class ChatInlineBots(
 
         /** How long a bot that asks for the location waits for one before its query goes without. */
         val LOCATION_TIMEOUT = 10.seconds
+
+        /** How long a found location may go to bots before it is looked for again. */
+        val LOCATION_TTL = 5.minutes
 
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }

@@ -1,12 +1,10 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.Dispatcher
@@ -20,10 +18,8 @@ import dev.kyralabs.pingogram.core.domain.model.PasscodeType
 import dev.kyralabs.pingogram.core.domain.repository.PasscodeRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.Base64
 import javax.inject.Inject
@@ -49,8 +45,7 @@ class DataStorePasscodeRepository internal constructor(
 
     override val settings: Flow<PasscodeSettings> =
         dataStore.data
-            .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-            .map { it.toPasscodeSettings() }
+            .mapPreferences { it.toPasscodeSettings() }
             .distinctUntilChanged()
 
     override suspend fun setPasscode(
@@ -88,7 +83,8 @@ class DataStorePasscodeRepository internal constructor(
     private suspend fun savedHash(): Outcome<PasscodeHash?> =
         try {
             Outcome.Success(dataStore.data.first().passcodeHash())
-        } catch (error: IOException) {
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not read: ${error.message}"))
         }
 
@@ -114,7 +110,8 @@ class DataStorePasscodeRepository internal constructor(
         try {
             dataStore.edit(change)
             Outcome.Success(Unit)
-        } catch (error: IOException) {
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
         }
 }

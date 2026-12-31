@@ -33,7 +33,7 @@ internal fun DemoDialog(
             TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.auth_demo_cancel))
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        })
 }
 
 @PingogramPreviews

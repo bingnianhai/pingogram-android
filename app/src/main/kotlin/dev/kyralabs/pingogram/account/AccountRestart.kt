@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.account
 
+import android.content.Context
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -33,6 +34,8 @@ internal class AccountRestart(
     private val handle: (Intent?) -> Unit,
     /** Opens the app again in a new task with the intent, finishing this activity. */
     private val restart: (Intent?) -> Unit,
+    /** For verifying notification intents' trust token; null in tests (nothing is trusted then). */
+    private val context: Context? = null,
 ) {
     constructor(activity: ComponentActivity, accounts: Accounts, handle: (Intent?) -> Unit) : this(
         scope = activity.lifecycleScope,
@@ -47,6 +50,7 @@ internal class AccountRestart(
             activity.startActivity(intent)
             activity.finish()
         },
+        context = activity,
     )
 
     /** The intent the app opens again with after a switch for it; the launcher's otherwise. */
@@ -54,12 +58,12 @@ internal class AccountRestart(
 
     /** Follows the shown account; [created] is the intent a new activity (not a restored one) was created with. */
     fun start(created: Intent?) {
-        if (accountOf(created) == null) handle(created)
+        if (accountOf(context, created) == null) handle(created)
         scope.launch {
             accounts.awaitLoaded()
             val shown = accounts.registry.value.active
             val demo = accounts.isDemo.value
-            if (accountOf(created) != null) open(created, shown)
+            if (accountOf(context, created) != null) open(created, shown)
             combine(
                 accounts.registry,
                 accounts.isDemo,
@@ -71,7 +75,7 @@ internal class AccountRestart(
 
     /** An intent that reached the running activity ([ComponentActivity.onNewIntent]). */
     fun onNewIntent(intent: Intent) {
-        if (accountOf(intent) == null) {
+        if (accountOf(context, intent) == null) {
             handle(intent)
             return
         }
@@ -86,7 +90,7 @@ internal class AccountRestart(
         intent: Intent?,
         shown: Int,
     ) {
-        val slot = accountOf(intent) ?: return
+        val slot = accountOf(context, intent) ?: return
         when {
             slot == shown -> {
                 handle(intent)
@@ -137,11 +141,14 @@ private fun Accounts.switching(): AccountSwitching =
  * ([WidgetReply.chatOf]). Null for intents of no account in
  * particular, which open in the shown one.
  */
-internal fun accountOf(intent: Intent?): Int? {
+internal fun accountOf(
+    context: Context?,
+    intent: Intent?,
+): Int? {
     val sharing = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
     val fromHistory = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
     val sharedTo = intent?.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)
-    return NotificationIntents.accountOf(intent)
+    return context?.let { NotificationIntents.accountOf(it, intent) }
         ?: NotificationIntents.chatOfShortcut(sharedTo)?.slot?.takeIf { sharing && !fromHistory }
-        ?: WidgetReply.chatOf(intent)?.slot
+        ?: context?.let { WidgetReply.chatOf(it, intent) }?.slot
 }

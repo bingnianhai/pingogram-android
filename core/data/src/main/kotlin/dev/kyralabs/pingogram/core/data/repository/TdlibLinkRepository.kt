@@ -12,6 +12,7 @@ import dev.kyralabs.pingogram.core.domain.model.NewChatKind
 import dev.kyralabs.pingogram.core.domain.model.SettingsPage
 import dev.kyralabs.pingogram.core.domain.repository.LinkRepository
 import dev.kyralabs.pingogram.core.tdlib.TdlibClient
+import kotlinx.coroutines.CancellationException
 import org.drinkless.tdlib.TdApi
 import javax.inject.Inject
 
@@ -45,7 +46,18 @@ class TdlibLinkRepository
     ) : LinkRepository {
         private val miniApps = MiniAppLinks(client)
 
-        override suspend fun resolve(link: String): Outcome<LinkTarget> {
+        override suspend fun resolve(link: String): Outcome<LinkTarget> =
+            try {
+                resolveLink(link)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ignored: Exception) {
+                // Audit 2026-12-31 uncovered 11: a mapper throw must end as a failure the
+                // caller can finish with, not a crash or a stuck "opening link" spinner.
+                Outcome.Failure(DomainError.Unknown(code = 0, message = "Link resolution failed"))
+            }
+
+        private suspend fun resolveLink(link: String): Outcome<LinkTarget> {
             val type =
                 when (val found = client.request(TdApi.GetInternalLinkType(link))) {
                     is Outcome.Success -> found.value

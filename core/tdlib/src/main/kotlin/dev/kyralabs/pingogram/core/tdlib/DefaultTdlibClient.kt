@@ -20,11 +20,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -89,6 +92,12 @@ class DefaultTdlibClient internal constructor(
 
     private val started = AtomicBoolean(false)
 
+    /** True once a session closed for good (its slot left the device): [send] fails at once. */
+    private val closedForGood = AtomicBoolean(false)
+
+    /** Serializes [sendParameters]: concurrent calls must not both send, or discard twice. */
+    private val parametersMutex = Mutex()
+
     /** The current TDLib instance: null until [start] created it, replaced after `AuthorizationStateClosed`. */
     private val session = MutableStateFlow<Session?>(null)
 
@@ -125,14 +134,45 @@ class DefaultTdlibClient internal constructor(
 
     override suspend fun <T : TdApi.Object> send(function: TdApi.Function<T>): TdResult<T> {
         start()
+        // Audit 2026-12-29 core 5: a slot that closed for good has no next session to wait
+        // for; waiting for one hung the caller (and its spinner) forever.
+        if (closedForGood.get() && session.value == null) return TdResult.Failure(CLOSED_ERROR)
         return session.filterNotNull().first().send(function)
     }
 
-    private suspend fun <T : TdApi.Object> Session.send(function: TdApi.Function<T>): TdResult<T> =
-        suspendCancellableCoroutine { continuation ->
-            // After cancellation resume() does nothing, which drops the late answer.
-            client.send(function) { result -> continuation.resume(result.toTdResult()) }
+    private suspend fun <T : TdApi.Object> Session.send(function: TdApi.Function<T>): TdResult<T> {
+        if (closed.get()) return TdResult.Failure(CLOSED_ERROR)
+        return suspendCancellableCoroutine { continuation ->
+            val fail = { continuation.resume(TdResult.Failure(CLOSED_ERROR)) }
+            pending += fail
+            continuation.invokeOnCancellation { pending -= fail }
+            // The session may have closed between the check and registering.
+            if (closed.get()) {
+                pending -= fail
+                fail()
+                return@suspendCancellableCoroutine
+            }
+            try {
+                client.send(function) { result ->
+                    pending -= fail
+                    // After cancellation resume() does nothing, which drops the late answer.
+                    continuation.resume(result.toTdResult())
+                }
+            } catch (error: Exception) {
+                pending -= fail
+                log.warn("TDLib send threw", error)
+                fail()
+            }
         }
+    }
+
+    /** Fails every request still waiting on this session: TDLib closed and will not answer. */
+    private fun Session.failPending() {
+        closed.set(true)
+        val waiting = pending.toList()
+        pending.clear()
+        waiting.forEach { it() }
+    }
 
     private fun configureLogging() {
         // Before the first client exists, so TDLib never logs above this level (REQUIREMENTS.md §6.2).
@@ -205,26 +245,52 @@ class DefaultTdlibClient internal constructor(
             scope.launch { sendParameters() }
         } else if (authState == AuthState.Closed) {
             mutableConnectionState.value = ConnectionState.Connecting
-            session.value = if (restartsAfterClose()) newSession() else null
+            val closing = session.value
+            if (restartsAfterClose()) {
+                session.value = newSession()
+            } else {
+                closedForGood.set(true)
+                session.value = null
+            }
+            // Audit core 5: requests in flight on the closed instance never answer.
+            closing?.failPending()
         }
     }
 
     private suspend fun sendParameters() {
-        val session = session.value ?: return
-        val prepared = preparedParameters.getAndSet(null)
-        val parameters = prepared?.await() ?: parametersProvider.parameters()
-        if (prepared != null && startPhase.compareAndSet(START_IDLE, START_OPENING)) trace.begin(TdlibStartTrace.OPEN)
-        val result = session.send(parameters)
-        if (result !is TdResult.Failure) return
-        val error = result.error
-        if (error.code == WRONG_DATABASE_KEY && session.databaseDiscarded.compareAndSet(false, true)) {
-            log.warn("TDLib rejected the database key; deleting the local database and starting over")
-            parametersProvider.discardDatabase()
-            sendParameters()
-        } else {
-            // The code only in release builds' log, as for every request (warnOnFailure).
-            log.warn("SetTdlibParameters failed: ${error.code}")
-            log.debug { "SetTdlibParameters failed: ${error.message}" }
+        // Audit 2026-12-29 core medium 14: one sender at a time. Two concurrent calls
+        // (a repeated WaitTdlibParameters) both sent the parameters, and the loser's
+        // failure could discard the database under the winner.
+        parametersMutex.withLock {
+            while (true) {
+                val session = session.value ?: return
+                if (!session.parametersSent.compareAndSet(false, true)) return
+                val prepared = preparedParameters.getAndSet(null)
+                val parameters = prepared?.await() ?: parametersProvider.parameters()
+                if (prepared != null && startPhase.compareAndSet(START_IDLE, START_OPENING)) {
+                    trace.begin(TdlibStartTrace.OPEN)
+                }
+                // The session this was for closed meanwhile; its successor asks again.
+                if (session.value !== session) return
+                val result = session.send(parameters)
+                if (result !is TdResult.Failure) return
+                val error = result.error
+                if (error.code == WRONG_DATABASE_KEY &&
+                    session.databaseDiscarded.compareAndSet(false, true)
+                ) {
+                    log.warn("TDLib rejected the database key; deleting the local database and starting over")
+                    parametersProvider.discardDatabase()
+                    session.parametersSent.set(false)
+                    // Send again on the same session, still under the mutex.
+                } else {
+                    // Let a later WaitTdlibParameters retry instead of wedging this session.
+                    session.parametersSent.set(false)
+                    // The code only in release builds' log, as for every request (warnOnFailure).
+                    log.warn("SetTdlibParameters failed: ${error.code}")
+                    log.debug { "SetTdlibParameters failed: ${error.message}" }
+                    return
+                }
+            }
         }
     }
 
@@ -233,6 +299,15 @@ class DefaultTdlibClient internal constructor(
     ) {
         /** Discard the database at most once per instance, so a persistent 401 cannot loop. */
         val databaseDiscarded = AtomicBoolean(false)
+
+        /** The parameters were sent (or are being sent) for this instance. */
+        val parametersSent = AtomicBoolean(false)
+
+        /** This instance closed: new sends fail at once, waiting ones were failed. */
+        val closed = AtomicBoolean(false)
+
+        /** Fails one waiting request each: the requests TDLib has not answered yet. */
+        val pending: MutableSet<() -> Unit> = ConcurrentHashMap.newKeySet()
     }
 
     internal companion object {
@@ -241,6 +316,9 @@ class DefaultTdlibClient internal constructor(
 
         /** `SetTdlibParameters` answers 401 when the database key cannot open the database (td_api.tl). */
         private const val WRONG_DATABASE_KEY = 401
+
+        /** The failure a request gets when its TDLib instance closed under it. */
+        private val CLOSED_ERROR = TdError(503, "TDLIB_CLOSED")
 
         // startPhase: the first parameters not sent yet, sent, their login step reported by TDLib, then applied.
         private const val START_IDLE = 0

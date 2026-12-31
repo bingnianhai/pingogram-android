@@ -48,7 +48,9 @@ object ErrorToastGuard {
     fun mayShow(
         source: String,
         error: DomainError,
-        nowMillis: Long = System.currentTimeMillis(),
+        // Monotonic, not the wall clock (audit 2026-12-29 core low 1): a clock change
+        // must neither stretch the cooldown for hours nor end it at once.
+        nowMillis: Long = System.nanoTime() / 1_000_000,
     ): Boolean {
         if (error == DomainError.Silent || !source.startsWith(USER_PREFIX)) {
             countSilent(source, error)
@@ -59,6 +61,10 @@ object ErrorToastGuard {
         if (last != null && nowMillis - last < COOLDOWN_MILLIS) {
             countSilent(source, error)
             return false
+        }
+        if (lastShownAt.size >= MAX_COUNTERS) {
+            lastShownAt.entries.removeAll { nowMillis - it.value >= COOLDOWN_MILLIS }
+            if (lastShownAt.size >= MAX_COUNTERS) lastShownAt.clear()
         }
         lastShownAt[key] = nowMillis
         OpenChatLog.error("toast shown source=$source type=${typeOf(error)} code=${codeOf(error)}")

@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.auth.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +30,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import dev.kyralabs.pingogram.core.ui.theme.sizes
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.auth.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
@@ -70,16 +71,16 @@ internal fun PasskeySignInOption(
                 modifier =
                     Modifier
                         .size(MaterialTheme.sizes.leadingIconContainer)
-                        .background(colors.tertiary, MaterialShapes.Cookie9Sided.toShape()),
+                        .canonicalGlass(shape = MaterialShapes.Cookie9Sided.toShape(), tint = GlassTint.TertiaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 if (inProgress) {
-                    LoadingIndicator(color = colors.onTertiary)
+                    LoadingIndicator(color = colors.onTertiaryContainer)
                 } else {
                     Icon(
                         painter = painterResource(UiR.drawable.ic_key),
                         contentDescription = null,
-                        tint = colors.onTertiary,
+                        tint = colors.onTertiaryContainer,
                     )
                 }
             }
@@ -105,12 +106,12 @@ private fun OrDivider() {
         horizontalArrangement = Arrangement.spacedBy(spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.weight(1f))
         Text(
             text = stringResource(R.string.auth_or),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.weight(1f))
     }
 }

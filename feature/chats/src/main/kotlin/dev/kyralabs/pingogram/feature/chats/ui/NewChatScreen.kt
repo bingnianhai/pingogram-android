@@ -104,7 +104,7 @@ private fun NewChatTopBar(onBack: () -> Unit) {
         // Liquid glass (stage 2): the bar is a glass sheet over the list, rounded at the bottom.
         modifier =
             Modifier.chatsGlass(
-                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
                 tint = GlassTint.TopBar,
             ),
         title = {

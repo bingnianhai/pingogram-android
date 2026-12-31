@@ -16,7 +16,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LinearWavyProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScaffoldDefaults

@@ -14,7 +14,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LinearWavyProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +51,6 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.profile.R
 import dev.kyralabs.pingogram.feature.profile.ui.profileRowColors
-import dev.kyralabs.pingogram.core.ui.R as UiR
 
 /**
  * The rights page of a member: hoists its [MemberRightsViewModel]; once saved it closes through [onSaved], errors are
@@ -161,6 +160,7 @@ private fun RightsContent(
             ),
         items = state.switches,
         onToggle = { key, on -> onEvent(MemberRightsEvent.Toggle(key, on)) },
+        enabled = !state.isSaving,
     )
     if (state.canTransfer) TransferRow(state, onEvent)
     Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium)) {

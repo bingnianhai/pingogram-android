@@ -53,6 +53,7 @@ import dev.kyralabs.pingogram.core.ui.component.HiddenTitle
 import dev.kyralabs.pingogram.core.ui.component.performToggle
 import dev.kyralabs.pingogram.core.ui.component.rememberTwoRowTitles
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
+import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -69,7 +70,13 @@ import dev.kyralabs.pingogram.core.ui.R as UiR
 @Composable
 @ReadOnlyComposable
 internal fun archivePageColor(): Color =
-    if (isAmoledBlack()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHigh
+    if (isAmoledBlack()) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
+        )
+    }
 
 /**
  * The colors of a row: the segmented list item's on `surface`, or `surfaceContainer` with AMOLED black, where the page
@@ -98,7 +105,7 @@ internal fun ArchivePageScaffold(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.glassAuroraBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's color, which the transparent top bar shares.
         containerColor = archivePageColor(),
         topBar = { ArchivePageTopBar(title, onBack, scrollBehavior) },

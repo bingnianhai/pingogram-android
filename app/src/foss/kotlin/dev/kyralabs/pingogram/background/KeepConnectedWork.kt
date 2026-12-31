@@ -139,7 +139,7 @@ class KeepConnectedWorker
 
         internal companion object {
             /** The id of the expedited run's notification; the service's is [KeepConnectedService.NOTIFICATION_ID]. */
-            const val FOREGROUND_ID = 3
+            const val FOREGROUND_ID = 7102
 
             /** How long one wake-up holds the process for TDLib to catch up. */
             const val CATCH_UP_MILLIS = 25_000L

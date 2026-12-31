@@ -191,7 +191,14 @@ internal class MediaPlayback(
         val target = fraction.coerceIn(0f, 1f)
         current.progress.floatValue = target
         val length = player.durationMillis ?: current.target.durationMillis
-        player.seekTo((target * length).toLong())
+        // Seeking to exactly 1.0 lands past the end (negative remaining, instant
+        // ended); stop a millisecond short.
+        val position = if (length > 0) {
+            (target * length).toLong().coerceIn(0L, (length - 1).coerceAtLeast(0L))
+        } else {
+            0L
+        }
+        player.seekTo(position)
     }
 
     /**
@@ -264,6 +271,7 @@ internal class MediaPlayback(
             session?.let {
                 VideoPlayback(
                     messageId = it.target.messageId,
+                    chatId = it.target.chatId,
                     isPlaying = it.isPlaying,
                     showsFrame = it.showsFrame,
                     progress = it.readProgress,
@@ -289,6 +297,8 @@ internal data class PlayTarget(
     val source: PlaySource,
     val kind: VideoKind,
     val durationMillis: Long,
+    /** The chat [messageId] belongs to (feed items repeat message ids across chats). */
+    val chatId: Long = 0L,
 )
 
 /**

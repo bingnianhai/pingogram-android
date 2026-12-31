@@ -23,7 +23,6 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -35,7 +34,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -82,10 +80,14 @@ class FileReminderRepository internal constructor(
 
     /** Serializes reading, writing and deleting the file. */
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
-        client.updateRouter(scope).onSessionEnd { scope.launch { clear() } }
+        client.updateRouter(scope).onSessionEnd {
+            val epoch = sessionClear.sessionEnded { all.value = persistentListOf() }
+            scope.launch { clear(epoch) }
+        }
     }
 
     override val reminders: Flow<ImmutableList<MessageReminder>> =
@@ -110,10 +112,11 @@ class FileReminderRepository internal constructor(
     /** Applies [edit] to the reminders, sorts and trims them, and writes them. */
     private suspend fun change(edit: (List<MessageReminder>) -> List<MessageReminder>): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val next = edit(loadLocked()).kept().toPersistentList()
-            all.value = next
             try {
                 write(next)
+                all.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Reminder not saved: ${error.message}"))
@@ -128,8 +131,9 @@ class FileReminderRepository internal constructor(
     private suspend fun loadLocked(): PersistentList<MessageReminder> =
         all.value ?: withContext(io) { read() }.also { all.value = it }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             all.value = persistentListOf()
             withContext(io) { file?.delete() }
         }

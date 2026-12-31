@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSnackbarHost as SnackbarHost
+import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -214,7 +215,15 @@ fun AuthScreen(
     val exitFade = motion.fastEffectsSpec<Float>()
     val distance = with(LocalDensity.current) { SharedAxisDistance.roundToPx() }
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.glassAuroraBackground(),
+        containerColor =
+            if (dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack()) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                    alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
+                )
+            },
         topBar = {
             AuthTopBar(
                 connection = state.connection,

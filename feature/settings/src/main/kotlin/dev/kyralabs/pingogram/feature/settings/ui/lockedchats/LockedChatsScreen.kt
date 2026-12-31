@@ -188,7 +188,7 @@ private fun LockedChatItem(
 ) {
     val unlockLabel = stringResource(R.string.locked_chats_unlock_label, chat.title.bidiIsolated())
     val leading: @Composable () -> Unit = {
-        Avatar(photo = chat.photo, name = chat.title, id = chat.id, size = MaterialTheme.sizes.leadingIconContainer)
+        Avatar(photo = chat.photo, name = chat.title, id = chat.id, size = MaterialTheme.sizes.avatarSmall)
     }
     val supporting: (@Composable () -> Unit)? =
         if (chat.unreadCount > 0) {

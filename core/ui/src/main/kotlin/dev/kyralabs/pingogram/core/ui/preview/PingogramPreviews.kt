@@ -92,6 +92,9 @@ fun PingogramPreview(
         amoled = variant == PreviewThemeVariant.Amoled,
         chat = chat,
     ) {
+        // Deliberately the plain Material Surface (UI-57): a preview
+        // root must show the theme background unglassed, or every
+        // preview would preview the glass instead of the screen.
         Surface(color = MaterialTheme.colorScheme.background, content = content)
     }
 }

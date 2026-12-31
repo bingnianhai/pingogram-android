@@ -26,6 +26,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlin.reflect.KClass
 
@@ -71,6 +73,16 @@ class TdlibForumTopicRepository
         private val store = UpdateStore(client, scope, TOPIC_UPDATES, TopicCache(), TopicCache::reduce)
 
         private val pageLocks = ConcurrentHashMap<Long, Mutex>()
+
+        /**
+         * Refetches in flight or asked again while running, by topic (audit core medium
+         * 19): one at a time per topic, an ask during one runs it once more after, so an
+         * older answer never overwrites a newer state.
+         */
+        private val refetchJobs = ConcurrentHashMap<Pair<Long, Int>, Job>()
+        private val refetchAgain = ConcurrentHashMap.newKeySet<Pair<Long, Int>>()
+        private val refetchSeqs = AtomicLong()
+        private val latestRefetch = ConcurrentHashMap<Pair<Long, Int>, Long>()
 
         init {
             client.updateRouter(scope).onUpdates(REFETCH_UPDATES) { update ->
@@ -251,15 +263,41 @@ class TdlibForumTopicRepository
         }
 
         private fun refetchLater(target: Pair<Long, Int>) {
-            scope.launch { refetch(target.first, target.second) }
+            if (refetchJobs.containsKey(target)) {
+                refetchAgain += target
+                return
+            }
+            lateinit var job: Job
+            job =
+                scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        do {
+                            refetchAgain -= target
+                            refetch(target.first, target.second)
+                        } while (target in refetchAgain)
+                    } finally {
+                        refetchJobs.remove(target, job)
+                    }
+                }
+            if (refetchJobs.putIfAbsent(target, job) != null) {
+                job.cancel()
+                refetchAgain += target
+            } else {
+                job.start()
+            }
         }
 
-        /** `getForumTopic`, its answer kept if the forum is still observed; a failure keeps what was there. */
+        /** `getForumTopic`, its answer kept if no newer refetch of the topic started meanwhile. */
         private suspend fun refetch(
             chatId: Long,
             topicId: Int,
         ) {
+            val target = chatId to topicId
+            val seq = refetchSeqs.incrementAndGet()
+            latestRefetch[target] = seq
             val topic = client.request(TdApi.GetForumTopic(chatId, topicId)).getOrNull()?.toForumTopic() ?: return
+            if (latestRefetch[target] != seq) return
+            latestRefetch.remove(target, seq)
             store.update { cache -> cache.putting(topic) }
         }
 

@@ -10,9 +10,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,14 +22,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * Stage 9.4 (owner: 所有可以滑动的进度条包括不可以滑动的进度条都要加上
@@ -51,6 +59,12 @@ fun GlassProgressBar(
     height: Dp = 8.dp,
     fillColor: Color = Color.Unspecified,
     showKnob: Boolean = false,
+    // R19: container height is the caller's layout choice, separate
+    // from the track height. Null keeps the stage 9.5 default (at
+    // least 20dp so toggling the knob never shoves neighbours); a
+    // thin media bar passes its own height explicitly.
+    containerHeight: Dp? = null,
+    contentDescription: String? = null,
 ) {
     val fill = if (fillColor == Color.Unspecified) MaterialTheme.colorScheme.primary else fillColor
     // Stage 9.5 (owner: 界面乱跳的比较多，就是整体界面……都有进度条):
@@ -63,10 +77,21 @@ fun GlassProgressBar(
     // knob moved in the layer phase: a progress tick redraws this
     // bar only and never touches layout.
     var widthPx by remember { mutableFloatStateOf(0f) }
+    val fillBrush = remember(fill) {
+        Brush.horizontalGradient(listOf(fill.copy(alpha = 0.85f), fill.copy(alpha = 0.95f)))
+    }
+    // Percent-granular semantics: recomposes at most once per percent,
+    // not per playback tick (R20's bar counterpart).
+    val currentProgress by rememberUpdatedState(progress)
+    val percent by remember { derivedStateOf { (currentProgress().coerceIn(0f, 1f) * 100f).roundToInt() } }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(maxOf(height, 20.dp))
+            .height(containerHeight ?: maxOf(height, 20.dp))
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
+            }
             .onSizeChanged { widthPx = it.width.toFloat() },
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -80,39 +105,47 @@ fun GlassProgressBar(
                     drawContent()
                     val fraction = progress().coerceIn(0f, 1f)
                     val bufferedFraction = buffered?.invoke()?.coerceIn(0f, 1f) ?: 0f
+                    // R22: round leading ends like the capsule track.
                     if (bufferedFraction > fraction) {
-                        drawRect(
+                        val bufferedWidth = size.width * bufferedFraction
+                        drawRoundRect(
                             color = fill.copy(alpha = 0.35f),
-                            size = Size(size.width * bufferedFraction, size.height),
+                            size = Size(bufferedWidth, size.height),
+                            cornerRadius = CornerRadius(minOf(bufferedWidth, size.height) / 2f),
                         )
                     }
                     if (fraction > 0f) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                listOf(fill.copy(alpha = 0.85f), fill.copy(alpha = 0.95f)),
-                            ),
-                            size = Size(size.width * fraction, size.height),
+                        val fillWidth = size.width * fraction
+                        drawRoundRect(
+                            brush = fillBrush,
+                            size = Size(fillWidth, size.height),
+                            cornerRadius = CornerRadius(minOf(fillWidth, size.height) / 2f),
                         )
                     }
                 },
         )
-        Box(
-            Modifier
-                .size(20.dp)
-                .graphicsLayer {
-                    val fraction = progress().coerceIn(0f, 1f)
-                    val knobPx = 20.dp.toPx()
-                    translationX = (widthPx * fraction - knobPx / 2f)
-                        .coerceIn(0f, (widthPx - knobPx).coerceAtLeast(0f))
-                    alpha = if (showKnob) 1f else 0f
-                }
-                .clip(CircleShape)
-                .canonicalGlass(
-                    shape = CircleShape,
-                    tint = GlassTint.Selected,
-                    sampling = GlassSampling.Fallback,
-                ),
-        )
+        // R19: an invisible knob used to stay composed and pay a full
+        // glass draw per bar in download lists. Compose it only when
+        // shown; the fixed container height above keeps layout stable
+        // across the toggle either way.
+        if (showKnob) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        val fraction = progress().coerceIn(0f, 1f)
+                        val knobPx = 20.dp.toPx()
+                        translationX = (widthPx * fraction - knobPx / 2f)
+                            .coerceIn(0f, (widthPx - knobPx).coerceAtLeast(0f))
+                    }
+                    .clip(CircleShape)
+                    .canonicalGlass(
+                        shape = CircleShape,
+                        tint = GlassTint.Selected,
+                        sampling = GlassSampling.Fallback,
+                    ),
+            )
+        }
     }
 }
 
@@ -129,6 +162,7 @@ fun GlassProgressRing(
     color: Color = Color.Unspecified,
     trackColor: Color = Color.Unspecified,
     strokeWidth: Dp = 3.dp,
+    contentDescription: String? = null,
 ) {
     val arc = if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color
     val track = if (trackColor == Color.Unspecified) {
@@ -136,11 +170,23 @@ fun GlassProgressRing(
     } else {
         trackColor
     }
-    Box(modifier.clip(CircleShape).canonicalGlass(shape = CircleShape, sampling = GlassSampling.Fallback)) {
+    val currentProgress by rememberUpdatedState(progress)
+    val percent by remember { derivedStateOf { (currentProgress().coerceIn(0f, 1f) * 100f).roundToInt() } }
+    Box(
+        modifier
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
+            }
+            .clip(CircleShape)
+            .canonicalGlass(shape = CircleShape, sampling = GlassSampling.Fallback),
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = strokeWidth.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
+            // R20: half a dp of headroom so the arc's outer edge is not
+            // shaved by the circular clip (uneven, fuzzy rim).
+            val inset = stroke / 2 + 0.5.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(
                 color = track,
                 startAngle = 0f,

@@ -42,6 +42,7 @@ import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.errorMessage
 import dev.kyralabs.pingogram.core.ui.text.isDebuggable
+import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chats.R
@@ -101,10 +102,17 @@ internal fun CatchUpScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.glassAuroraBackground(),
         topBar = { CatchUpTopBar(state.stage, onEvent, onBack) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor =
+            if (dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack()) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                    alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
+                )
+            },
     ) { padding ->
         Box(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -164,7 +172,7 @@ private fun CatchUpTopBar(
                 Icon(painterResource(UiR.drawable.ic_tune), stringResource(R.string.catch_up_settings))
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
     )
 }
 

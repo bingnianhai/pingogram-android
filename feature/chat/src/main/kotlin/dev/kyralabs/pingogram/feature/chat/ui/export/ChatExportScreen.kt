@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialDatePickerDialog as DatePickerDialog
-import androidx.compose.material3.LinearWavyProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSlider as Slider
 import androidx.compose.material3.SnackbarHostState

@@ -34,6 +34,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +70,7 @@ import dev.kyralabs.pingogram.core.ui.component.GrowingVisibility
 import dev.kyralabs.pingogram.core.ui.component.animateItem
 import dev.kyralabs.pingogram.core.ui.component.rememberItemMotion
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
@@ -124,6 +126,14 @@ internal fun GifTabContent(
                     GifSearchField(tab.search?.query.orEmpty(), onSearchFocus) {
                         onEvent(EmojiPanelEvent.GifQueryChanged(it))
                     }
+                }
+                tab.removeError?.let { error ->
+                    Text(
+                        text = errorText(error),
+                        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.large, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 // Grows in as the composer gets text, and shrinks away as it empties.
                 GrowingVisibility(visible = caption != null && caption.shows) {
@@ -347,6 +357,8 @@ private fun RemoveMenu(
     onRemove: () -> Unit,
 ) {
     DropdownMenuPopup(expanded = open, onDismissRequest = onDismiss) {
+        // Popup window: rows inside must not sample the activity recording.
+        CompositionLocalProvider(LocalGlassModalSurface provides true) {
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = 0, count = 1).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
             DropdownMenuItem(
                 onClick = {
@@ -357,6 +369,7 @@ private fun RemoveMenu(
                 shape = MenuDefaults.itemShape(0, 1).shape,
                 colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error).copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
             )
+        }
         }
     }
 }

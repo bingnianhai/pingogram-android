@@ -71,12 +71,16 @@ class FileUnansweredDismissalRepository internal constructor(
 
     /** Serializes reading, writing and deleting the file. */
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
         client.updateRouter(scope).onUpdates(setOf(TdApi.UpdateAuthorizationState::class)) { update ->
             val state = (update as TdApi.UpdateAuthorizationState).authorizationState
-            if (state is TdApi.AuthorizationStateLoggingOut) scope.launch { clear() }
+            if (state is TdApi.AuthorizationStateLoggingOut) {
+                val epoch = sessionClear.sessionEnded { all.value = persistentMapOf() }
+                scope.launch { clear(epoch) }
+            }
         }
     }
 
@@ -91,11 +95,12 @@ class FileUnansweredDismissalRepository internal constructor(
         messageId: Long,
     ): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             // Dismissed again, a chat moves to the end, as the newest.
             val next = (loadLocked() - chatId + (chatId to messageId)).kept()
-            all.value = next
             try {
                 write(next)
+                all.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Dismissal not saved: ${error.message}"))
@@ -110,8 +115,9 @@ class FileUnansweredDismissalRepository internal constructor(
     private suspend fun loadLocked(): ImmutableMap<Long, Long> =
         all.value ?: withContext(io) { read() }.also { all.value = it }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             all.value = persistentMapOf()
             withContext(io) { file?.delete() }
         }

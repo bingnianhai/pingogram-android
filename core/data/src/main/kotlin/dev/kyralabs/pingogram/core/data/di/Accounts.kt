@@ -19,6 +19,7 @@ import dev.kyralabs.pingogram.core.tdlib.TdlibClient
 import dev.kyralabs.pingogram.core.tdlib.TdlibClientFactory
 import dev.kyralabs.pingogram.core.tdlib.TdlibDirectories
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,15 +160,28 @@ class Accounts internal constructor(
             synchronized(this) {
                 if (registryRead) return
                 registryRead = true
-                val registry =
-                    registryFile.read().also {
-                        mutableRegistry.value = it
-                        mutableIsDemo.value = factory.isDemoOn()
+                // Audit core medium 25: a read that throws must still complete `loaded`,
+                // or awaitLoaded (and the startup spinner behind it) hangs forever; and a
+                // corrupt registry keeps the other slots' storage instead of deleting it
+                // as leftovers (audit core 7) — they stay closing, unusable this run.
+                val read =
+                    try {
+                        registryFile.readRecovering()
+                    } catch (ignored: Exception) {
+                        null
                     }
+                val registry = (read?.registry ?: AccountRegistry.First).also {
+                    mutableRegistry.value = it
+                    mutableIsDemo.value = try {
+                        factory.isDemoOn()
+                    } catch (ignored: Exception) {
+                        false
+                    }
+                }
                 // The first slot's storage is the app's client's, which runs, signed in or not.
                 val others = (1 until AccountSlot.MAX_ACCOUNTS).filter { it !in registry.slots && it !in closing }
                 closing += others
-                registry to others
+                registry to if (read?.corrupt == true) emptyList() else others
             }
         loaded.complete(Unit)
         appScope.launch(io) { registry.slots.forEach { account(AccountSlot(it)) } }
@@ -280,9 +294,30 @@ class Accounts internal constructor(
      * slot, nor the files of an account no longer on the device.
      */
     private suspend fun closeAndDelete(slot: AccountSlot) {
-        try {
-            val account = made(slot) ?: return
+        val account = made(slot)
+        if (account == null) {
+            // Never made, so no client ever opened its storage: safe to delete.
+            try {
+                withContext(io) {
+                    if (factory.hasStorage(slot)) factory.deleteStorage(slot)
+                    hints.delete(slot)
+                }
+            } finally {
+                synchronized(this) { closing -= slot.index }
+            }
+            return
+        }
+        val closed =
             withTimeoutOrNull(CLOSE_TIMEOUT) { account.client.authState.first { it == AuthState.Closed } }
+        if (closed == null) {
+            // Audit 2026-12-29 core 6: the client never said it closed, so it may still
+            // write its database. Deleting the storage and freeing the slot let a new
+            // account open the same directory under the old client — two TDLib instances
+            // on one database. The slot stays closing (quarantined) for this process;
+            // the next start deletes the leftovers before the slot can be taken.
+            return
+        }
+        try {
             synchronized(this) { bySlot.remove(slot) }
             account.scope.cancel()
             withContext(io) {
@@ -432,9 +467,22 @@ class Accounts internal constructor(
             .map { it.component.authRepository().logOut() }
             .firstOrNull { it is Outcome.Failure } ?: Outcome.Success(Unit)
 
+    // Registry writes in order: each waits for the one before, so a slow write of an older
+    // registry cannot land after a newer one (audit 2026-12-29 core 8).
+    private var saveJob: Job? = null
+
     private fun save(registry: AccountRegistry) {
         mutableRegistry.value = registry
-        appScope.launch(io) { registryFile.write(registry) }
+        val previous = saveJob
+        saveJob =
+            appScope.launch(io) {
+                previous?.join()
+                try {
+                    registryFile.write(registry)
+                } catch (ignored: Exception) {
+                    // The in-memory registry stands; the next change writes again.
+                }
+            }
     }
 }
 

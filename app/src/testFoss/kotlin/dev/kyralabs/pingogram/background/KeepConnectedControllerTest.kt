@@ -182,16 +182,17 @@ class KeepConnectedControllerTest {
         }
 
     @Test
-    fun `the wake-up is scheduled while on, even before the login is known, and cancelled at logout`() =
+    fun `the wake-up is scheduled only once logged in, and cancelled at logout`() =
         runTest {
             setting.keepConnected.value = true
             started()
             runCurrent()
 
-            assertEquals(1, work.schedules)
-            assertEquals(0, work.cancels)
+            assertEquals(0, work.schedules)
 
             loggedIn()
+            assertEquals(1, work.schedules)
+            assertEquals(0, work.cancels)
             client.emitAuthorizationState(TdApi.AuthorizationStateLoggingOut())
             runCurrent()
 

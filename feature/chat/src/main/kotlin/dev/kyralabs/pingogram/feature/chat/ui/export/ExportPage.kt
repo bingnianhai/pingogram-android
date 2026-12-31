@@ -47,6 +47,7 @@ import dev.kyralabs.pingogram.core.ui.component.rememberTwoRowTitles
 import dev.kyralabs.pingogram.core.ui.component.topOnly
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
 import dev.kyralabs.pingogram.core.ui.component.withTop
+import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -75,7 +76,7 @@ internal fun ExportPageScaffold(
     val titles = rememberTwoRowTitles(scrollBehavior)
     val typography = MaterialTheme.typography
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.glassAuroraBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = exportPageColor(),
         topBar = {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -207,7 +208,13 @@ internal fun ExportColumn(
 @Composable
 @ReadOnlyComposable
 internal fun exportPageColor(): Color =
-    if (isAmoledBlack()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHigh
+    if (isAmoledBlack()) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
+        )
+    }
 
 /** The lines a title may take on the bar's expanded row, as Material's flexible bars wrap it. */
 private const val EXPANDED_TITLE_MAX_LINES = 2

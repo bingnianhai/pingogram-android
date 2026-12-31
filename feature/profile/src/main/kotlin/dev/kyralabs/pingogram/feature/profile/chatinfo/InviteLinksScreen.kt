@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -19,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kyralabs.pingogram.core.ui.component.ConfirmationDialog
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialFilledTonalButton as FilledTonalButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSegmentedListItem as SegmentedListItem
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
@@ -293,6 +294,8 @@ private fun LinkRow(
             )
         }
         DropdownMenuPopup(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            // Separate popup window (glass H3): inner glass must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             val everyday =
                 listOfNotNull(
                     R.string.chat_info_link_copy to InviteLinksEvent.Copy(link.link),
@@ -323,6 +326,7 @@ private fun LinkRow(
                     shape = MenuDefaults.itemShape(0, 1).shape,
                     colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error).copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                 )
+            }
             }
         }
     }

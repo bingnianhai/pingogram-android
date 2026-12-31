@@ -193,14 +193,14 @@ internal fun UnreadDividerRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.weight(1f))
         Text(
             text = stringResource(R.string.chat_unread_divider),
             modifier = Modifier.semantics { heading() },
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge,
         )
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.weight(1f))
     }
 }
 

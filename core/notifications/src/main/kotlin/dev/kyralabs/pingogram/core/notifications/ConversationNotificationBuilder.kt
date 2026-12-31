@@ -138,6 +138,10 @@ internal class ConversationNotificationBuilder
                 .setContentIntent(NotificationIntents.openAppPendingIntent(context))
                 .setGroup(groupKey(slot))
                 .setGroupSummary(true)
+                // The summary sits in the Other channel whatever the children
+                // are: it must never alert past a muted child channel.
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setAutoCancel(true)
                 .build()

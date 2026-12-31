@@ -37,14 +37,10 @@ import androidx.graphics.shapes.RoundedPolygon
  * join the glass pipeline through the same import-alias route, Material
  * names kept at the call sites.
  *
- * Performance contract: nothing here samples the backdrop. Every surface is
- * the cheap translucent fallback of [canonicalGlass] ([GlassSampling.Fallback]:
- * a tint rect whose alpha is scaled by the tint slider, the sheen gradient
- * and the highlight rim, all driven by the one [GlassParams] slider set),
- * never a per-card `drawBackdrop` lens. A list of cards or a screen of
- * loading indicators therefore costs a few rects and strokes per item, the
- * same order as the solid Material fill it replaces; only the floating bar
- * and the hand-placed floating controls refract for real.
+ * Performance contract (stage 5.8, owner: 全仓遍历假玻璃): surfaces
+ * refract for real at the Half tier like rows and cards; loading and
+ * progress indicators stay on the cheap [GlassSampling.Fallback]
+ * recipe. In a modal window glassBody forces fallback for both.
  */
 
 /**
@@ -362,13 +358,15 @@ fun GlassMaterialHorizontalDivider(
     thickness: Dp = DividerDefaults.Thickness,
     color: Color = DividerDefaults.color,
 ) {
-    val params = GlassSettings.params
+    // Per-field derived read (glass M7): only the tint slider
+    // recomposes dividers, not every glass parameter drag.
+    val tintScale = GlassSettings.tintScale
     Box(
         modifier
             .height(thickness)
             .drawBehind {
                 if (color.alpha <= 0f) return@drawBehind
-                val alphaFactor = (0.45f + 0.55f * params.tintScale).coerceIn(0.45f, 1f)
+                val alphaFactor = (0.45f + 0.55f * tintScale).coerceIn(0.45f, 1f)
                 drawRect(color.copy(alpha = color.alpha * alphaFactor))
             },
     )

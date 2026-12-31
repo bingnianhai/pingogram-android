@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassProgressRing
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemColors
@@ -238,6 +239,8 @@ private fun DownloadRowMenu(
         }
     CompositionLocalProvider(LocalGlassFrosted provides true) {
         DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(index = 0, count = 1),
                 modifier =
@@ -263,6 +266,7 @@ private fun DownloadRowMenu(
                             ),
                     )
                 }
+            }
             }
         }
     }

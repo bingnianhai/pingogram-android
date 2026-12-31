@@ -5,8 +5,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -25,10 +23,13 @@ import kotlin.reflect.KClass
  *
  * - [onUpdates] calls a handler with each update of its types, in TDLib's order, inline in the router's collector:
  *   as [TdlibClient.updates]' own collectors were, so a handler must be quick and must not suspend or block
- *   (`UpdateStore`'s reducers, a flag set, a `trySend`). One that throws is dropped, its error reported on the scope.
- * - [updates] is a flow of the updates of its types for pipelines, buffered per collector; a full buffer holds the
- *   router back, as a slow collector held [TdlibClient.updates] back, so nothing is lost. A collector cancelled
- *   midway leaves at once.
+ *   (`UpdateStore`'s reducers, a flag set, a `trySend`). One that throws on an update is isolated to that
+ *   update and kept (audit 2026-12-29 core 4): dropping it lost every later update of its types for the
+ *   session, and rethrowing on the scope could crash the process.
+ * - [updates] is a flow of the updates of its types for pipelines, queued per collector without holding the
+ *   router back (audit 2026-12-29 core medium 13): a slow collector falls behind on its own queue instead of
+ *   stalling every handler and collector behind it. Nothing is dropped; a collector cancelled midway leaves
+ *   at once and its queue goes with it.
  * - [onSessionEnd] calls a handler as the session ends: `AuthorizationStateLoggingOut`, then
  *   `AuthorizationStateClosed`, read from the updates, as `authState` is conflated and may skip them.
  *
@@ -72,7 +73,7 @@ internal class TdlibUpdateRouter private constructor(
     ): Flow<TdApi.Update> {
         val classes = types.javaClasses()
         return flow {
-            val subscriber = Subscriber(classes, Channel(BUFFER_CAPACITY))
+            val subscriber = Subscriber(classes, Channel(Channel.UNLIMITED))
             subscribers += subscriber
             try {
                 onSubscribed()
@@ -95,46 +96,33 @@ internal class TdlibUpdateRouter private constructor(
         scope.launch(start = CoroutineStart.UNDISPATCHED) { client.updates.collect(::route) }
     }
 
-    private suspend fun route(update: TdApi.Update) {
+    private fun route(update: TdApi.Update) {
         val type = update.javaClass
         for (handler in handlers) {
-            if (type in handler.types) call(handler.onUpdate, update) { handlers -= handler }
+            if (type in handler.types) call(handler.onUpdate, update)
         }
         if (update.endsSession()) {
-            for (onEnd in sessionEndHandlers) call({ onEnd() }, update) { sessionEndHandlers -= onEnd }
+            for (onEnd in sessionEndHandlers) call({ onEnd() }, update)
         }
         for (subscriber in subscribers) {
-            if (type in subscriber.types) deliver(subscriber, update)
+            // UNLIMITED queue: trySend only fails for a cancelled collector, whose update
+            // is then nobody's loss. The router never suspends behind a slow collector.
+            if (type in subscriber.types) subscriber.channel.trySend(update)
         }
     }
 
-    /** Calls [handler]; one that throws is dropped ([drop]) and its error reported on [scope], as a collector's was. */
+    /**
+     * Calls [handler] with [update], isolating a throw to this one update: the handler stays
+     * subscribed for the next ones (its other types included) and the error goes no further.
+     */
     private inline fun call(
         handler: (TdApi.Update) -> Unit,
         update: TdApi.Update,
-        drop: () -> Unit,
     ) {
-        // A handler's bug must not stop the others' updates.
-        runCatching { handler(update) }.onFailure { error ->
-            drop()
-            scope.launch { throw error }
-        }
-    }
-
-    private suspend fun deliver(
-        subscriber: Subscriber,
-        update: TdApi.Update,
-    ) {
-        if (subscriber.channel.trySend(update).isSuccess) return
-        // Fails when the subscriber was cancelled meanwhile, its channel with it: the update was its, so nothing is
-        // lost. A failure because the router itself was cancelled goes on.
-        if (runCatching { subscriber.channel.send(update) }.isFailure) currentCoroutineContext().ensureActive()
+        runCatching { handler(update) }
     }
 
     companion object {
-        /** Updates a [updates] collector may fall behind by before the router waits for it. */
-        private const val BUFFER_CAPACITY = 256
-
         private val routers = WeakHashMap<TdlibClient, TdlibUpdateRouter>()
 
         /**

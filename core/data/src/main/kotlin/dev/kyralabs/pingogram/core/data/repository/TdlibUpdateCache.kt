@@ -43,6 +43,11 @@ internal class UpdateStore<S : Any>(
     types: Set<KClass<out TdApi.Update>>,
     private val empty: S,
     private val reduce: (state: S, update: TdApi.Update) -> S,
+    /**
+     * The state TDLib closing leaves: [empty], unless the state carries subscriptions that
+     * outlive the instance (history windows' collectors, audit 2026-12-29 core 2).
+     */
+    private val reset: (S) -> S = { empty },
 ) {
     private val mutableState = MutableStateFlow(empty)
 
@@ -51,7 +56,7 @@ internal class UpdateStore<S : Any>(
     init {
         // Registered when this returns; the closing update resets the state whatever the types.
         client.updateRouter(scope).onUpdates(types + TdApi.UpdateAuthorizationState::class) { update ->
-            mutableState.update { state -> if (update.closesTdlib()) empty else reduce(state, update) }
+            mutableState.update { state -> if (update.closesTdlib()) reset(state) else reduce(state, update) }
         }
     }
 

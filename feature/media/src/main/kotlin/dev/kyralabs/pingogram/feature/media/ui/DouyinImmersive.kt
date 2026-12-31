@@ -3,7 +3,6 @@ package dev.kyralabs.pingogram.feature.media.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -33,8 +33,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +87,15 @@ internal class DouyinImmersiveState {
     var notice by mutableStateOf<String?>(null)
     var noticeKey by mutableIntStateOf(0)
 
+    /** R02: clear-screen speed menu, hoisted so layered back closes it before clear-screen. */
+    var clearSpeedsOpen by mutableStateOf(false)
+
+    /** Speed to restore if an adjust gesture is cancelled/destroyed mid-way (not snapshot state). */
+    var adjustRestoreSpeed: Float? = null
+
+    /** When clear-screen was last exited by tap; page taps are suppressed briefly after (double-tap guard). */
+    var clearExitedAtMillis: Long = 0L
+
     fun showNotice(text: String) {
         notice = text
         noticeKey++
@@ -90,7 +103,21 @@ internal class DouyinImmersiveState {
 }
 
 @Composable
-internal fun rememberDouyinImmersiveState(): DouyinImmersiveState = remember { DouyinImmersiveState() }
+internal fun rememberDouyinImmersiveState(): DouyinImmersiveState =
+    // R08: clear-screen and the locked speed survive configuration changes; a lost lock
+    // left the player at speed with no capsule to unlock from.
+    rememberSaveable(saver = DouyinImmersiveStateSaver) { DouyinImmersiveState() }
+
+private val DouyinImmersiveStateSaver: Saver<DouyinImmersiveState, List<Any?>> =
+    Saver(
+        save = { listOf(it.clearScreen, it.lockedSpeed) },
+        restore = { saved ->
+            DouyinImmersiveState().apply {
+                clearScreen = saved.getOrNull(0) as? Boolean ?: false
+                lockedSpeed = saved.getOrNull(1) as? Float
+            }
+        },
+    )
 
 /**
  * 手势 modifier：必须挂在包裹 pager+chrome 的祖先 Box 上（全屏 sibling 命中会饿死
@@ -108,6 +135,20 @@ internal fun rememberDouyinImmersiveGestures(
     val currentEnabled by rememberUpdatedState(enabled)
     val currentSpeedState by rememberUpdatedState(currentSpeed)
     val currentOnEvent by rememberUpdatedState(onEvent)
+    // Destroyed mid-adjust (navigation, style switch): restore the pre-adjust speed
+    // instead of leaving the temporary speed running with no gesture to finish it.
+    DisposableEffect(state) {
+        onDispose {
+            val restore = state.adjustRestoreSpeed
+            if (state.adjustingSpeed != null && restore != null) {
+                currentOnEvent(MediaViewerEvent.SetSpeed(restore))
+            }
+            state.adjustingSpeed = null
+            state.crossedLine = false
+            state.fingerInLock = false
+            state.adjustRestoreSpeed = null
+        }
+    }
     return Modifier.pointerInput(Unit) {
         detectDouyinImmersive(state, { currentEnabled }, { currentSpeedState }, { currentOnEvent(it) }, haptics)
     }
@@ -128,10 +169,20 @@ internal fun DouyinImmersiveOverlay(
     LaunchedEffect(isClip) {
         if (!isClip) {
             state.clearScreen = false
+            state.clearSpeedsOpen = false
+            // Flipping to a photo mid-adjust cancels the adjust: restore, do not lock.
+            val restore = state.adjustRestoreSpeed
+            if (state.adjustingSpeed != null && restore != null) {
+                onEvent(MediaViewerEvent.SetSpeed(restore))
+            }
             state.adjustingSpeed = null
             state.crossedLine = false
             state.fingerInLock = false
+            state.adjustRestoreSpeed = null
         }
+    }
+    LaunchedEffect(state.clearScreen) {
+        if (!state.clearScreen) state.clearSpeedsOpen = false
     }
     // Stage 9.2: 原同步 effect 在调速结束瞬间会把临时倍速误写进锁定值（或把锁定
     // 清掉），是锁定无效的来源之一；菜单选速改走 onSpeedChosen 直写锁定，删 effect。
@@ -217,7 +268,8 @@ internal fun DouyinImmersiveOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 104.dp),
+                // R06: the notice stacks above the locked capsule instead of replacing it.
+                .padding(bottom = if (state.lockedSpeed != null && !state.clearScreen) 164.dp else 104.dp),
         ) {
             Box(
                 Modifier
@@ -238,7 +290,7 @@ internal fun DouyinImmersiveOverlay(
         // Stage 9.2: 锁定常驻胶囊，显示与实际倍速一致（actions.speed 为播放层真值），
         // 点按解锁回 1.0；清屏时由保留钮胶囊承担同一职责。
         val locked = state.lockedSpeed
-        if (locked != null && adjusting == null && !state.clearScreen && isClip && state.notice == null) {
+        if (locked != null && adjusting == null && !state.clearScreen && isClip) {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -249,22 +301,32 @@ internal fun DouyinImmersiveOverlay(
                         tint = GlassTint.TopBar,
                         sampling = GlassSampling.Half,
                     )
+                    .heightIn(min = 48.dp)
+                    .semantics { stateDescription = "已锁定 " + formatSpeed(locked) + " 倍速" }
                     .clickable(role = Role.Button, onClickLabel = "解锁倍速") {
                         state.lockedSpeed = null
                         onEvent(MediaViewerEvent.SetSpeed(1f))
                         state.showNotice("已解锁，恢复 1.0 倍速")
                     }
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
                 Text(
-                    text = "已锁定 " + formatSpeed(content.actions.speed) + "× · 点按解锁",
+                    // R04: the capsule promises the locked value itself, not whatever
+                    // the player happens to be at after another entry changed it.
+                    text = "已锁定 " + formatSpeed(locked) + "× · 点按解锁",
                     color = Color.White,
                     style = douyinTextStyle(14.sp, FontWeight.Bold),
                 )
             }
         }
-        if (state.clearScreen && isClip) {
-            ClearScreenControls(content, onEvent, state, Modifier.align(Alignment.BottomCenter))
+        // R07 (partial): clear-screen controls fade out instead of vanishing.
+        AnimatedVisibility(
+            visible = state.clearScreen && isClip,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            ClearScreenControls(content, onEvent, state)
         }
     }
 }
@@ -291,7 +353,8 @@ private fun SpeedJudgmentLine(onRight: Boolean, current: Float, crossed: Boolean
                     tint = if (crossed) GlassTint.Selected else GlassTint.TopBar,
                     sampling = GlassSampling.Half,
                 )
-                .background(Color.White.copy(alpha = if (crossed) 0.85f else 0.5f)),
+                // No white overlay: the thin canonical-glass tint alone carries the
+                // crossed/uncrossed state (Selected vs TopBar), refraction unburied.
         )
         DouyinSpeedSteps.forEachIndexed { index, speed ->
             val isCurrent = speed == current
@@ -331,7 +394,6 @@ private fun ClearScreenControls(
     modifier: Modifier = Modifier,
 ) {
     val playing = content.playback?.isPlaying == true
-    var speedsOpen by remember { mutableStateOf(false) }
     Row(
         modifier
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -378,7 +440,7 @@ private fun ClearScreenControls(
                             onEvent(MediaViewerEvent.SetSpeed(1f))
                             state.showNotice("已解锁，恢复 1.0 倍速")
                         } else {
-                            speedsOpen = true
+                            state.clearSpeedsOpen = true
                         }
                     },
                 horizontalArrangement = Arrangement.Center,
@@ -397,7 +459,7 @@ private fun ClearScreenControls(
                     modifier = Modifier.padding(start = 5.dp),
                 )
             }
-            DropdownMenuPopup(expanded = speedsOpen, onDismissRequest = { speedsOpen = false }) {
+            DropdownMenuPopup(expanded = state.clearSpeedsOpen, onDismissRequest = { state.clearSpeedsOpen = false }) {
                 DropdownMenuGroup(
                     shapes = MenuDefaults.groupShape(index = 0, count = 1),
                     modifier = Modifier.canonicalGlass(
@@ -410,7 +472,7 @@ private fun ClearScreenControls(
                     shadowElevation = 0.dp,
                 ) {
                     SpeedItems(current = content.actions.speed, first = 0, count = PlaybackSpeeds.size) { speed ->
-                        speedsOpen = false
+                        state.clearSpeedsOpen = false
                         state.lockedSpeed = speed.takeIf { it != 1f }
                         onEvent(MediaViewerEvent.SetSpeed(speed))
                         state.showNotice(
@@ -480,6 +542,7 @@ private suspend fun PointerInputScope.detectDouyinImmersive(
             }
             if (early == null) {
                 adjusting = true
+                state.adjustRestoreSpeed = restoreSpeed
                 state.adjustingSpeed = adjustSpeed
                 state.adjustOnRight = onRight
                 state.crossedLine = false
@@ -502,6 +565,18 @@ private suspend fun PointerInputScope.detectDouyinImmersive(
             if (adjusting) {
                 event.changes.forEach { it.consume() }
                 if (change != null) lastPosition = change.position
+                // R05: context changed mid-gesture (page flipped to a photo, a menu or
+                // the drawer opened, style switched): cancel, restore, never lock
+                // onto the new context.
+                if (!enabled()) {
+                    finishAdjust(state, adjustSpeed, restoreSpeed, lastPosition, false, onEvent, haptics)
+                    while (event.changes.any { it.pressed }) {
+                        val rest = awaitPointerEvent(PointerEventPass.Initial)
+                        rest.changes.forEach { it.consume() }
+                        if (rest.changes.none { it.pressed }) break
+                    }
+                    break
+                }
                 if (pressed.isEmpty() || change == null || !change.pressed) {
                     // Stage 9.2: 松手即按锁定判定，不再用 changedToUp 猜取消——
                     // 本层 Initial pass 已消费抬起事件，该判定会把正常松手误判取消、
@@ -599,6 +674,8 @@ private fun PointerInputScope.finishTap(
     if (duration <= TAP_MILLIS && !inControls) {
         event.changes.forEach { it.consume() }
         state.clearScreen = false
+        state.clearSpeedsOpen = false
+        state.clearExitedAtMillis = System.currentTimeMillis()
     }
 }
 
@@ -620,6 +697,7 @@ private fun PointerInputScope.finishAdjust(
         state.adjustingSpeed = null
         state.crossedLine = false
         state.fingerInLock = false
+        state.adjustRestoreSpeed = null
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         state.showNotice(
             if (adjustSpeed == 1f) {
@@ -632,6 +710,7 @@ private fun PointerInputScope.finishAdjust(
         state.adjustingSpeed = null
         state.crossedLine = false
         state.fingerInLock = false
+        state.adjustRestoreSpeed = null
         onEvent(MediaViewerEvent.SetSpeed(restoreSpeed))
         if (adjustSpeed != restoreSpeed) {
             state.showNotice("未锁定，恢复 " + formatSpeed(restoreSpeed) + " 倍速")
@@ -659,7 +738,14 @@ private fun PointerInputScope.isSideBlank(position: Offset): Boolean {
     if (!left && !right) return false
     val top = 96.dp.toPx()
     val bottom = if (right) size.height - 140.dp.toPx() else size.height - 260.dp.toPx()
-    return position.y in top..bottom
+    if (position.y !in top..bottom) return false
+    // The right rail (avatar/heart/comment/star/forward/PiP/more, ~92dp wide and
+    // ~620dp tall from the bottom) keeps its own long-press (the page menu); the
+    // adjust zone on the right is the blank strip above it.
+    if (right && position.x >= size.width - 92.dp.toPx() && position.y > size.height - 620.dp.toPx()) {
+        return false
+    }
+    return true
 }
 
 private const val LONG_PRESS_MILLIS = 270L

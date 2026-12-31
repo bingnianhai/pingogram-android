@@ -28,14 +28,21 @@ object Translations {
         var total = 0
         val translated = sortedMapOf<String, Int>()
         for ((_, stringFiles) in byResourceDirectory) {
-            val base = stringFiles.singleOrNull { it.parentFile.name == "values" } ?: continue
-            val source = translatableNames(base.readText())
+            // A module may split its strings over several files
+            // (feature/chat has strings_*.xml): union them all.
+            val bases = stringFiles.filter { it.parentFile.name == "values" }
+            if (bases.isEmpty()) continue
+            val source = bases.flatMap { translatableNames(it.readText()) }.toSet()
             total += source.size
+            val byLanguage = mutableMapOf<String, MutableSet<String>>()
             for (file in stringFiles) {
                 val directory = file.parentFile.name
                 if (!directory.startsWith("values-")) continue
                 val language = languageTagOf(directory.removePrefix("values-")) ?: continue
-                translated[language] = (translated[language] ?: 0) + (names(file.readText()) intersect source).size
+                byLanguage.getOrPut(language) { mutableSetOf() } += names(file.readText())
+            }
+            for ((language, keys) in byLanguage) {
+                translated[language] = (translated[language] ?: 0) + (keys intersect source).size
             }
         }
         return translated.mapValues { (_, count) -> Coverage(count, total) }

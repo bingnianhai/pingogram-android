@@ -108,7 +108,7 @@ internal fun VideoControls(
     modifier: Modifier = Modifier,
     canPictureInPicture: Boolean = false,
 ) {
-    val sliderState = remember(playback.messageId) { SliderState(value = playback.progress()) }
+    val sliderState = remember(playback.chatId, playback.messageId) { SliderState(value = playback.progress()) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val touching by rememberUpdatedState(sliderState.isDragging || pressed)
@@ -117,7 +117,7 @@ internal fun VideoControls(
         snapshotFlow { progress() }.collect { fraction -> if (!touching) sliderState.value = fraction }
     }
     val played by remember(sliderState, durationSeconds) {
-        derivedStateOf { (sliderState.value * durationSeconds).toInt() }
+        derivedStateOf { (sliderState.value.coerceIn(0f, 1f) * durationSeconds).toInt().coerceIn(0, durationSeconds) }
     }
     val locale = LocalConfiguration.current.locales[0]
     val seekLabel = stringResource(R.string.media_seek)

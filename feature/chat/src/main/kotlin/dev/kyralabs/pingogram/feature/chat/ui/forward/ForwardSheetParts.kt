@@ -211,14 +211,14 @@ private fun OptionChip(
         tint =
             if (checked) { GlassTint.Selected } else { GlassTint.SurfaceHighest },
         contentColor = if (checked) colors.onSecondaryContainer else colors.onSurface,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.large, vertical = MaterialTheme.spacing.small),
         sampling = GlassSampling.Fallback,
     ) {
         if (checked) {
             Icon(
                 painter = painterResource(UiR.drawable.ic_check),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(MaterialTheme.sizes.inlineIcon),
             )
             Spacer(Modifier.size(6.dp))
         }

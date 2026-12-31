@@ -6,9 +6,10 @@ import android.text.format.Formatter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -16,6 +17,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialAlertDialog as AlertDialog
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialRadioButton as RadioButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSegmentedListItem as SegmentedListItem
@@ -84,7 +87,7 @@ internal fun RemovalDialog(
                     ClearChoice(delete, size, onEvent)
                 }
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        })
 }
 
 @Composable
@@ -135,6 +138,7 @@ private fun ClearChoice(
 }
 
 /** More (`ic_more_vert`): a `DropdownMenu` with "Clear downloaded", which asks first. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MoreMenu(onEvent: (DownloadsEvent) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -145,8 +149,12 @@ internal fun MoreMenu(onEvent: (DownloadsEvent) -> Unit) {
                 contentDescription = stringResource(R.string.downloads_more),
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.canonicalGlass(shape = RoundedCornerShape(16.dp), tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, shadowElevation = 0.dp) {
+        DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = 0, count = 1).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
             DropdownMenuItem(
+                shape = MenuDefaults.itemShape(0, 1).shape,
                 text = { Text(stringResource(R.string.downloads_clear_downloaded)) },
                 onClick = {
                     expanded = false
@@ -154,6 +162,8 @@ internal fun MoreMenu(onEvent: (DownloadsEvent) -> Unit) {
                 },
                 colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
             )
+            }
+            }
         }
     }
 }

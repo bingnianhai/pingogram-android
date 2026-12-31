@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.feature.chat.R
@@ -119,6 +121,8 @@ internal fun TopicActionsMenu(
     val (destructive, everyday) = menu.items().partition { it.isDestructive }
     val groups = listOf(everyday, destructive).filter { it.isNotEmpty() }
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
+        // Popup window: rows inside must not sample the activity recording.
+        CompositionLocalProvider(LocalGlassModalSurface provides true) {
         groups.forEachIndexed { groupIndex, items ->
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = groupIndex, count = groups.size), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = groupIndex, count = groups.size).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                 items.forEachIndexed { index, item ->
@@ -140,6 +144,7 @@ internal fun TopicActionsMenu(
                     )
                 }
             }
+        }
         }
     }
 }

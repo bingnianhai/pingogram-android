@@ -33,7 +33,9 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 internal fun profilePageColor(): Color =
     if (isAmoledBlack()) {
         MaterialTheme.colorScheme.surface
-    } else if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) {
+    } else if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
+        !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed
+    ) {
         // Stage 4.8: global wallpaper shows through the profile too.
         MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.18f)
     } else {

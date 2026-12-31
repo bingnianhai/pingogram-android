@@ -30,6 +30,6 @@ fun FormattedText.mentionsUser(
 /** The username [entity] mentions, without its "@"; null where the entity lies outside the text. */
 private fun FormattedText.mentionedUsername(entity: TextEntity): String? {
     val end = entity.offset.toLong() + entity.length
-    if (entity.offset < 0 || end > text.length) return null
+    if (entity.offset < 0 || entity.length < 0 || end > text.length) return null
     return text.substring(entity.offset, end.toInt()).removePrefix("@")
 }

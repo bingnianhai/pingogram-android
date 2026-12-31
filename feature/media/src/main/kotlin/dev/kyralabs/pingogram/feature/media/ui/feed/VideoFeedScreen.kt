@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -219,8 +220,8 @@ internal fun VideoFeedScreen(
 ) {
     PingogramDarkTheme {
         val backdrop = rememberGlassBackdrop()
-        var moreOpen by remember { mutableStateOf(false) }
-        var modeMenuOpen by remember { mutableStateOf(false) }
+        var moreOpen by rememberSaveable { mutableStateOf(false) }
+        var modeMenuOpen by rememberSaveable { mutableStateOf(false) }
         // Stage 8.0 双指清屏 + 长按两侧调速锁定（与媒体抖音版共用覆盖层）。
         val immersive = rememberDouyinImmersiveState()
         val toastScope = rememberCoroutineScope()
@@ -241,11 +242,16 @@ internal fun VideoFeedScreen(
         // 都关了返回才由导航退刷视频流。
         val feedCommentsOpen = readyContent != null &&
             readyContent.comments !is MediaCommentsState.Closed
-        BackHandler(enabled = feedCommentsOpen || moreOpen || modeMenuOpen || immersive.clearScreen) {
+        BackHandler(
+            enabled = feedCommentsOpen || moreOpen || modeMenuOpen ||
+                immersive.clearScreen || immersive.clearSpeedsOpen,
+        ) {
             when {
                 feedCommentsOpen -> onEvent(MediaViewerEvent.CloseComments)
                 moreOpen -> moreOpen = false
                 modeMenuOpen -> modeMenuOpen = false
+                // R02: the clear-screen speed menu closes before clear-screen itself.
+                immersive.clearSpeedsOpen -> immersive.clearSpeedsOpen = false
                 else -> immersive.clearScreen = false
             }
         }
@@ -292,6 +298,8 @@ internal fun VideoFeedScreen(
                                 },
                                 onLongPress = { if (immersive.adjustingSpeed == null) moreOpen = true },
                                 videoSurface = videoSurface,
+                                clearScreen = immersive.clearScreen,
+                                clearExitedAtMillis = immersive.clearExitedAtMillis,
                             )
                         }
                         DouyinChrome(
@@ -375,6 +383,8 @@ private fun FeedPager(
     onDoubleTapHeart: () -> Unit,
     onLongPress: () -> Unit,
     videoSurface: @Composable (Modifier) -> Unit,
+    clearScreen: Boolean = false,
+    clearExitedAtMillis: Long = 0L,
 ) {
     val content = phase.content
     val currentItems by rememberUpdatedState(content.items)
@@ -388,8 +398,18 @@ private fun FeedPager(
     }
     // Reverse mode prepends older batches and shifts the current index by their size; move the pager with it
     // so the video on screen stays the same instead of jumping to whatever now sits at the old page.
+    // Only when the current item is the same one at a shifted index, and never while
+    // the user is swiping: otherwise the view model's index yanks the pager back
+    // from a swipe the user already made.
+    val currentItem = content.items.getOrNull(content.currentIndex)
+    val currentKey = currentItem?.let { "${it.chatId}_${it.messageId}" }
+    var lastKey by remember(state.session) { mutableStateOf(currentKey) }
     LaunchedEffect(pagerState, content.currentIndex, content.items.size) {
-        if (pagerState.settledPage != content.currentIndex) {
+        val sameItemShifted = currentKey != null && currentKey == lastKey
+        lastKey = currentKey
+        if (sameItemShifted && !pagerState.isScrollInProgress &&
+            pagerState.settledPage != content.currentIndex
+        ) {
             pagerState.scrollToPage(content.currentIndex)
         }
     }
@@ -405,17 +425,21 @@ private fun FeedPager(
     ) { page ->
         val item = content.items[page]
         val isCurrent = page == content.currentIndex
+        val tapSuppressed = clearScreen ||
+            (clearExitedAtMillis > 0L && System.currentTimeMillis() - clearExitedAtMillis < 400L)
         MediaPage(
             item = item,
             files = content.files,
-            playback = content.playback?.takeIf { isCurrent && it.messageId == item.messageId },
-            onTap = douyinPageTap(item, onEvent),
+            playback = content.playback?.takeIf {
+                isCurrent && it.messageId == item.messageId && it.chatId == item.chatId
+            },
+            onTap = if (tapSuppressed) ({}) else douyinPageTap(item, onEvent),
             onPlay = { onEvent(MediaViewerEvent.PlayPause) },
             onCancelStream = { onEvent(MediaViewerEvent.CancelStream) },
             videoSurface = videoSurface,
             sharesBounds = false,
-            onDoubleTap = onDoubleTapHeart.takeIf { isCurrent },
-            onLongPress = onLongPress.takeIf { isCurrent },
+            onDoubleTap = onDoubleTapHeart.takeIf { isCurrent && !clearScreen },
+            onLongPress = onLongPress.takeIf { isCurrent && !clearScreen },
         )
     }
 }

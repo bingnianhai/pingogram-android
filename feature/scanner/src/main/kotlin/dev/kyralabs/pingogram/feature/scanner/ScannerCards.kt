@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.scanner
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.text.errorMessage
 import dev.kyralabs.pingogram.core.ui.text.isDebuggable
 import dev.kyralabs.pingogram.core.ui.text.userContent
@@ -220,7 +221,7 @@ private fun CameraBadge() {
     Box(
         Modifier
             .size(badgeSize)
-            .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+            .canonicalGlass(shape = MaterialShapes.Cookie9Sided.toShape(), tint = GlassTint.PrimaryContainer),
         Alignment.Center,
     ) {
         Icon(

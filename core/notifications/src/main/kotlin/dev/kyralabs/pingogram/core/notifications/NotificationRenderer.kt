@@ -507,14 +507,17 @@ internal class AccountNotificationRenderer(
      * Whether this device's switches let [group] show: calls always (they ring elsewhere, never here), nothing
      * while message notifications are off, and a channel's groups only while channels' are on. TDLib already
      * applied the account's mutes and exceptions to what reaches here, so this only ever holds back. A chat
-     * TDLib cannot name yet counts as allowed, as its notification already posts under "Other" then.
+     * TDLib cannot name yet counts as a channel while channels are off (fail closed): posting first and
+     * retracting once its kind lands is exactly the leak the switch exists to prevent.
      */
     private suspend fun DeviceNotificationPreferences.allows(group: NotificationGroup): Boolean =
         when {
             group.type == NotificationGroupType.Calls -> true
             !messageNotificationsEnabled -> false
             channelNotificationsEnabled -> true
-            else -> scopeOf(group.chatId) != NotificationScope.ChannelChats
+            else -> scopeOf(group.chatId).let {
+                it == NotificationScope.PrivateChats || it == NotificationScope.GroupChats
+            }
         }
 
     /** The kind of chat [chatId] is, from memory where TDLib announced it, else asked of TDLib; null if unknown. */

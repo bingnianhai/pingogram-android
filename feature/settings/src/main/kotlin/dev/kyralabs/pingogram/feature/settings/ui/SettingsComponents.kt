@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -83,7 +82,15 @@ internal fun settingsPageColor(): Color =
         MaterialTheme.colorScheme.surfaceContainerHigh.copy(
             // Stage 4.8: with a global wallpaper set, thin the veil so
             // the wallpaper (and the glass refracting it) actually shows.
-            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
+            // R12: a wallpaper that failed to decode is not showing, so
+            // the veil goes back to the no-wallpaper thickness.
+            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
+                !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed
+            ) {
+                0.18f
+            } else {
+                0.52f
+            },
         )
     }
 

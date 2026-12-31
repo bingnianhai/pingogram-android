@@ -253,17 +253,17 @@ internal class ChatPolls(
         val section =
             sheet?.sections?.firstOrNull { it.optionIndex == optionIndex }?.takeUnless { it.isLoading || it.reachedEnd }
         if (sheet == null || votersScope == null || section == null) return
-        updateSection(optionIndex) { it.copy(isLoading = true, error = null) }
+        updateSection(sheet.messageId, optionIndex) { it.copy(isLoading = true, error = null) }
         votersScope.launch {
             val page = repository.voters(chatId, sheet.messageId, optionIndex, section.voters.size, PAGE_SIZE)
             when (page) {
                 is Outcome.Failure -> {
-                    updateSection(optionIndex) { it.copy(isLoading = false, error = page.error) }
+                    updateSection(sheet.messageId, optionIndex) { it.copy(isLoading = false, error = page.error) }
                 }
 
                 is Outcome.Success -> {
                     val rows = page.value.voters.map { rowOf(it) }
-                    updateSection(optionIndex) { current ->
+                    updateSection(sheet.messageId, optionIndex) { current ->
                         val known = current.voters.mapTo(mutableSetOf()) { it.sender }
                         val added = rows.filter { it.sender !in known }
                         current.copy(
@@ -306,12 +306,15 @@ internal class ChatPolls(
         voters.value = null
     }
 
+    /** [change] to answer [optionIndex] of the sheet of message [messageId] only: a late page of a
+     * sheet since replaced by another poll's must not land in the new sheet (same option index). */
     private fun updateSection(
+        messageId: Long,
         optionIndex: Int,
         change: (PollVoterSection) -> PollVoterSection,
     ) {
         voters.update { sheet ->
-            sheet?.copy(
+            sheet?.takeIf { it.messageId == messageId }?.copy(
                 sections =
                     sheet.sections
                         .map { if (it.optionIndex == optionIndex) change(it) else it }

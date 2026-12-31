@@ -34,8 +34,13 @@ internal class MediaDownloads(
     /** The files asked for, by id, at the priority they were last asked for at. */
     private val requested = mutableMapOf<Int, DownloadPriority>()
 
-    /** The files of the items shown so far: never cancelled, as their bubbles may wait for them. */
-    private val shown = mutableSetOf<Int>()
+    /**
+     * The files of the items shown so far: not cancelled, as their bubbles may wait
+     * for them. Hard-capped (oldest protection lapses first) so a long feed session
+     * does not pin an ever-growing set of downloads to completion; the prefetch
+     * policy itself (distance/size/network gates) is the owner's to settle.
+     */
+    private val shown = linkedSetOf<Int>()
 
     /**
      * Downloads around the item at [currentIndex] of [fileIds] (each item's full file, in pager order), whose known
@@ -50,7 +55,7 @@ internal class MediaDownloads(
         motion: Int? = null,
     ) {
         // Neither asked for again nor cancelled: the stream downloads it now.
-        if (streamed != null) requested.remove(streamed)
+        if (streamed != null) forget(streamed)
         val wanted =
             buildMap {
                 fileIds.getOrNull(currentIndex)?.let { put(it, DownloadPriority.Visible) }
@@ -63,12 +68,23 @@ internal class MediaDownloads(
                 }
                 motion?.let { putIfAbsent(it, DownloadPriority.Prefetch) }
             }
-        fileIds.getOrNull(currentIndex)?.let(shown::add)
+        fileIds.getOrNull(currentIndex)?.let { fileId ->
+            shown.remove(fileId)
+            shown.add(fileId)
+            while (shown.size > MAX_SHOWN_PROTECTED) shown.remove(shown.first())
+        }
         for ((fileId, priority) in wanted) {
             if (!needsAsking(fileId, priority, streamed, states)) continue
+            // Hard cap on concurrent asks, whatever the window arithmetic says.
+            if (fileId !in requested && requested.size >= MAX_REQUESTED) continue
+            if (fileId !in requested) acquire(fileId)
             requested[fileId] = priority
             scope.launch {
                 files.download(fileId, priority).onFailure {
+                        // A failed ask is forgotten, so turning back to the page (or
+                        // saving again) retries instead of waiting forever on a
+                        // request that already died.
+                        if (requested[fileId] == priority) forget(fileId)
                         // Stage 7.5: shown/prefetch downloads are automatic; only an explicit save
                         // (requestForSave) may toast. The source says which, the guard decides.
                         onError(
@@ -114,9 +130,13 @@ internal class MediaDownloads(
         states: Map<Int, FileState>,
     ) {
         if (requested[fileId] == DownloadPriority.Requested || !states[fileId].needsDownload) return
+        if (fileId !in requested) acquire(fileId)
         requested[fileId] = DownloadPriority.Requested
         scope.launch {
-            files.downloadFromMessage(fileId, chatId, messageId).onFailure { onError("user:media-save", it) }
+            files.downloadFromMessage(fileId, chatId, messageId).onFailure {
+                if (requested[fileId] == DownloadPriority.Requested) forget(fileId)
+                onError("user:media-save", it)
+            }
         }
     }
 
@@ -129,7 +149,7 @@ internal class MediaDownloads(
         scope: CoroutineScope,
     ) {
         for (fileId in requested.keys.toList()) {
-            if (states[fileId] is FileState.Downloaded) requested.remove(fileId) else cancel(fileId, scope)
+            if (states[fileId] is FileState.Downloaded) forget(fileId) else cancel(fileId, scope)
         }
     }
 
@@ -137,11 +157,37 @@ internal class MediaDownloads(
         fileId: Int,
         scope: CoroutineScope,
     ) {
-        requested.remove(fileId)
-        if (fileId !in shown) scope.launch { files.cancelDownload(fileId) }
+        val lastHolder = forget(fileId)
+        // Another viewer/feed instance still wants this file: its download stays.
+        if (lastHolder && fileId !in shown) scope.launch { files.cancelDownload(fileId) }
     }
 
+    /** Drops this instance's hold on [fileId]; true when no instance holds it now. */
+    private fun forget(fileId: Int): Boolean {
+        if (requested.remove(fileId) == null) return false
+        return release(fileId)
+    }
+
+    private fun acquire(fileId: Int) {
+        synchronized(holders) { holders[fileId] = (holders[fileId] ?: 0) + 1 }
+    }
+
+    private fun release(fileId: Int): Boolean =
+        synchronized(holders) {
+            val left = (holders[fileId] ?: 1) - 1
+            if (left <= 0) {
+                holders.remove(fileId)
+                true
+            } else {
+                holders[fileId] = left
+                false
+            }
+        }
+
     private companion object {
+        /** How many [MediaDownloads] instances hold each file, across viewer and feed. */
+        val holders = mutableMapOf<Int, Int>()
+
         /** How many pages each way from the shown item prefetch at [DownloadPriority.Prefetch] (Stage 7.0, D1). */
         const val PREFETCH_DISTANCE = 2
 
@@ -150,6 +196,12 @@ internal class MediaDownloads(
          * back a page does not restart what the page before it had nearly finished.
          */
         const val KEEP_DISTANCE = 3
+
+        /** Shown files protected from cancellation at most; older ones lapse. */
+        const val MAX_SHOWN_PROTECTED = 24
+
+        /** Downloads asked for at once at most (visible + prefetch + saves). */
+        const val MAX_REQUESTED = 16
     }
 }
 

@@ -1,8 +1,8 @@
 package dev.kyralabs.pingogram.feature.chats.ui
 
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialPlainTooltip as PlainTooltip
 import androidx.compose.material3.Text
@@ -16,7 +16,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.feature.chats.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
@@ -45,7 +44,7 @@ internal fun EditFoldersButton(
         IconButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.size(40.dp).semantics { contentDescription = label },
+            modifier = Modifier.minimumInteractiveComponentSize().semantics { contentDescription = label },
         ) {
             Icon(painter = painterResource(UiR.drawable.ic_tune), contentDescription = null)
         }

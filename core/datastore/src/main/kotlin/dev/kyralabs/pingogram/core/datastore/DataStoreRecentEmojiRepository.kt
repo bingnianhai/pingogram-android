@@ -1,19 +1,15 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.domain.repository.MAX_RECENT_EMOJI
 import dev.kyralabs.pingogram.core.domain.repository.RecentEmojiRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,8 +25,7 @@ class DataStoreRecentEmojiRepository
     ) : RecentEmojiRepository {
         override val recentEmoji: Flow<List<String>> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[RECENT_EMOJI].toEmojiList() }
+                .mapPreferences { it[RECENT_EMOJI].toEmojiList() }
                 .distinctUntilChanged()
 
         override suspend fun addRecent(emoji: String): Outcome<Unit> {
@@ -41,7 +36,8 @@ class DataStoreRecentEmojiRepository
                     preferences[RECENT_EMOJI] = recent.take(MAX_RECENT_EMOJI).joinToString(SEPARATOR)
                 }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Recent emoji not saved: ${error.message}"))
             }
         }

@@ -1,19 +1,15 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.domain.model.SendKeys
 import dev.kyralabs.pingogram.core.domain.repository.ComposerSettingsRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,8 +27,7 @@ class DataStoreComposerSettingsRepository
     ) : ComposerSettingsRepository {
         override val sendKeys: Flow<SendKeys> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { preferences ->
+                .mapPreferences { preferences ->
                     SendKeys(
                         hardwareKeyboard =
                             preferences[ENTER_SENDS_HARDWARE] ?: (preferences[SEND_WITH_CTRL_ENTER] != true),
@@ -48,77 +43,78 @@ class DataStoreComposerSettingsRepository
                     it.remove(SEND_WITH_CTRL_ENTER)
                 }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
 
         override val sendPhotosInOriginalQuality: Flow<Boolean> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[SEND_PHOTOS_ORIGINAL] ?: false }
+                .mapPreferences { it[SEND_PHOTOS_ORIGINAL] ?: false }
                 .distinctUntilChanged()
 
         override suspend fun setSendPhotosInOriginalQuality(enabled: Boolean): Outcome<Unit> =
             try {
                 dataStore.edit { it[SEND_PHOTOS_ORIGINAL] = enabled }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
 
         override val recordsVideoMessages: Flow<Boolean> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[RECORDS_VIDEO_MESSAGES] ?: false }
+                .mapPreferences { it[RECORDS_VIDEO_MESSAGES] ?: false }
                 .distinctUntilChanged()
 
         override suspend fun setRecordsVideoMessages(enabled: Boolean): Outcome<Unit> =
             try {
                 dataStore.edit { it[RECORDS_VIDEO_MESSAGES] = enabled }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
 
         override val sendsSilently: Flow<Boolean> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[SEND_SILENTLY] ?: false }
+                .mapPreferences { it[SEND_SILENTLY] ?: false }
                 .distinctUntilChanged()
 
         override suspend fun setSendsSilently(enabled: Boolean): Outcome<Unit> =
             try {
                 dataStore.edit { it[SEND_SILENTLY] = enabled }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
 
         override val confirmsBotCommands: Flow<Boolean> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[CONFIRM_BOT_COMMANDS] ?: false }
+                .mapPreferences { it[CONFIRM_BOT_COMMANDS] ?: false }
                 .distinctUntilChanged()
 
         override suspend fun setConfirmsBotCommands(enabled: Boolean): Outcome<Unit> =
             try {
                 dataStore.edit { it[CONFIRM_BOT_COMMANDS] = enabled }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
 
         override val showsUndoRedo: Flow<Boolean> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[UNDO_REDO] ?: true }
+                .mapPreferences { it[UNDO_REDO] ?: true }
                 .distinctUntilChanged()
 
         override suspend fun setShowsUndoRedo(enabled: Boolean): Outcome<Unit> =
             try {
                 dataStore.edit { it[UNDO_REDO] = enabled }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
     }

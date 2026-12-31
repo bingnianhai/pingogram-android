@@ -51,6 +51,9 @@ internal object SingBoxCore {
     @Volatile private var initialised = false
     @Volatile private var appContext: Context? = null
 
+    /** Whether the running core has a TUN: protect failures then fail closed. */
+    @Volatile private var tunMode = false
+
     val isAvailable: Boolean
         get() = runCatching { Class.forName("libcore.Libcore") }.isSuccess
 
@@ -68,7 +71,15 @@ internal object SingBoxCore {
      * silent failure stage 5.0 shipped.
      */
     @Synchronized
-    fun start(context: Context, configJson: String, expectSocks: Boolean = true) {
+    fun start(
+        context: Context,
+        configJson: String,
+        expectSocks: Boolean = true,
+        tunMode: Boolean = false,
+        socksUser: String = "",
+        socksPassword: String = "",
+    ) {
+        this.tunMode = tunMode
         ProxyLog.log("core", "核心启动中（expectSocks=$expectSocks）")
         stopLocked()
         ensureInit(context)
@@ -101,7 +112,7 @@ internal object SingBoxCore {
         }
         ProxyLog.log("core", "核心已启动，protect server 已就绪")
         if (expectSocks) {
-            if (!waitForSocks()) {
+            if (!waitForSocks(socksUser, socksPassword)) {
                 stopLocked()
                 throw IllegalStateException(
                     "本地 SOCKS 入站未监听（127.0.0.1:$SOCKS_PORT），核心可能启动失败，详见日志",
@@ -116,6 +127,7 @@ internal object SingBoxCore {
     fun stop() = stopLocked()
 
     private fun stopLocked() {
+        tunMode = false
         val box = instance ?: return
         instance = null
         runCatching { box.javaClass.getMethod("close").invoke(box) }
@@ -123,13 +135,43 @@ internal object SingBoxCore {
         ProxyLog.log("core", "核心已停止")
     }
 
-    private fun waitForSocks(): Boolean {
+    /**
+     * Waits for the local SOCKS inbound and proves it is ours: a bare TCP
+     * connect also succeeds against another app already listening on
+     * [SOCKS_PORT] (the user's external proxy), which used to pass as
+     * "core up" while TDLib's credentials went to that other app. With a
+     * per-connect credential, only our inbound completes the auth.
+     */
+    private fun waitForSocks(user: String, password: String): Boolean {
         val deadline = System.currentTimeMillis() + 3_000
         while (System.currentTimeMillis() < deadline) {
-            val connected = runCatching {
-                Socket().use { it.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 300) }
-            }.isSuccess
-            if (connected) return true
+            val ok = runCatching {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 300)
+                    if (user.isEmpty()) return@use true
+                    socket.soTimeout = 500
+                    val out = socket.getOutputStream()
+                    val input = socket.getInputStream()
+                    out.write(byteArrayOf(0x05, 0x01, 0x02))
+                    out.flush()
+                    val greeting = ByteArray(2)
+                    if (input.read(greeting) != 2 || greeting[0] != 0x05.toByte() ||
+                        greeting[1] != 0x02.toByte()
+                    ) {
+                        return@use false
+                    }
+                    val userBytes = user.toByteArray(Charsets.UTF_8)
+                    val passwordBytes = password.toByteArray(Charsets.UTF_8)
+                    out.write(
+                        byteArrayOf(0x01, userBytes.size.toByte()) + userBytes +
+                            byteArrayOf(passwordBytes.size.toByte()) + passwordBytes,
+                    )
+                    out.flush()
+                    val auth = ByteArray(2)
+                    input.read(auth) == 2 && auth[1] == 0x00.toByte()
+                }
+            }.getOrDefault(false)
+            if (ok) return true
             Thread.sleep(100)
         }
         return false
@@ -182,10 +224,11 @@ internal object SingBoxCore {
             "autodetectinterfacecontrol" -> {
                 val fd = (args?.get(0) as? Number)?.toInt() ?: -1
                 when {
-                    ProxyVpnService.protectFd(fd) -> null
+                    fd >= 0 && ProxyVpnService.protectFd(fd) -> null
                     // APP_ONLY: no TUN exists, so there is nothing to bypass
-                    // and the socket may go out directly.
-                    ProxyVpnService.instance == null -> null
+                    // and the socket may go out directly. In TUN mode a
+                    // missing service is a failure, never a direct pass.
+                    !tunMode && ProxyVpnService.instance == null -> null
                     else -> {
                         ProxyLog.log("core", "protect socket 失败（fd=$fd），出站可能回环进 TUN")
                         throw IllegalStateException("protect socket 失败")

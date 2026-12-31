@@ -8,6 +8,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.kyralabs.pingogram.core.common.ApplicationScope
 import dev.kyralabs.pingogram.core.domain.repository.AccountGraphs
+import dev.kyralabs.pingogram.core.domain.repository.AccountRepositories
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,15 +40,33 @@ class MiniAppProfiles internal constructor(
     /** The slots whose accounts left while the process ran and whose profiles may still be there. */
     private val left = mutableSetOf<Int>()
 
+    /**
+     * A fresh profile minted for a reused slot whose previous account's profile could not be deleted
+     * yet (a WebView still holds it): slot, that account's repositories (its identity — a later
+     * account reusing the slot has others) and profile name. Kept for that account's whole stay, so
+     * its cookies persist; dropped when the account leaves, so the profile is then deleted.
+     */
+    private var freshProfile: Triple<Int, AccountRepositories, String>? = null
+
     /** Puts [webView] in the active account's profile, before it loads anything, once the left ones are deleted. */
     fun use(webView: WebView) {
         if (store.supported) store.use(webView, profileToUse())
     }
 
-    /** The active account's profile, once the profiles of the slots that left are deleted. */
+    /**
+     * The active account's profile, once the profiles of the slots that left are deleted. Where the
+     * active slot was reused and its previous account's profile is still undeletable, a fresh
+     * generation profile is used instead of inheriting that account's cookies and storage.
+     */
     internal fun profileToUse(): String {
         deleteLeft()
-        return profileName(accounts.activeSlot.value)
+        val slot = accounts.activeSlot.value
+        val repositories = accounts.repositories(slot)
+        freshProfile?.takeIf { it.first == slot && it.second === repositories }?.let { return it.third }
+        if (slot !in left || repositories == null) return profileName(slot)
+        val fresh = "$PREFIX$slot-g${System.nanoTime()}"
+        freshProfile = Triple(slot, repositories, fresh)
+        return fresh
     }
 
     /** A Mini App closed: without profiles, its cookies and storage go; with them, a left one still in use goes. */
@@ -79,8 +98,15 @@ class MiniAppProfiles internal constructor(
      * no account has; one still in use stays to be deleted next time.
      */
     private fun deleteLeft() {
+        // The fresh profile of an account still here is that account's own, never doomed; once the
+        // account has left it is, like any generation profile a previous process left behind.
+        val fresh = freshProfile
+        if (fresh != null && accounts.repositories(fresh.first) !== fresh.second) freshProfile = null
+        val kept = freshProfile?.third
         val names = store.names()
-        val doomed = leftProfiles(names) { slot -> slot in left || accounts.repositories(slot) == null }
+        val doomed =
+            leftProfiles(names) { slot -> slot in left || accounts.repositories(slot) == null }
+                .filterNot { it == kept }
         left.retainAll { profileName(it) in doomed }
         for (name in doomed) {
             if (store.delete(name)) slotOf(name)?.let { left -= it }

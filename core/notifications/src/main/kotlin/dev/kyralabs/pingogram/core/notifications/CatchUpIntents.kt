@@ -21,6 +21,7 @@ object CatchUpIntents {
                     .scheme(NotificationIntents.SCHEME)
                     .authority(CATCH_UP_HOST)
                     .build()
+            NotificationIntents.putTrustToken(context, intent)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             PendingIntent.getActivity(
@@ -32,8 +33,12 @@ object CatchUpIntents {
         }
 
     /** Whether [intent] opens Catch-up ([openCatchUpPendingIntent]), not replayed from the recent apps. */
-    fun opensCatchUp(intent: Intent?): Boolean =
+    fun opensCatchUp(
+        context: Context,
+        intent: Intent?,
+    ): Boolean =
         intent != null &&
+            NotificationIntents.hasTrustToken(context, intent) &&
             intent.action == Intent.ACTION_VIEW &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
             intent.data?.scheme == NotificationIntents.SCHEME &&

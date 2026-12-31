@@ -1,17 +1,13 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,8 +26,7 @@ class DataStoreLanguagePreference
         /** The chosen language, or null for the system's, then every change. Never fails. */
         val languageTag: Flow<String?> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it[LANGUAGE] }
+                .mapPreferences { it[LANGUAGE] }
                 .distinctUntilChanged()
 
         /** Saves [languageTag], or the system's language with null; fails if it cannot be written (a full disk). */
@@ -39,7 +34,8 @@ class DataStoreLanguagePreference
             try {
                 dataStore.edit { if (languageTag != null) it[LANGUAGE] = languageTag else it.remove(LANGUAGE) }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
     }

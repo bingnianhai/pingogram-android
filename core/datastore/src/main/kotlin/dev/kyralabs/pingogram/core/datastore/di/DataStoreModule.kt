@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.Binds
@@ -61,6 +62,7 @@ import dev.kyralabs.pingogram.core.domain.repository.WallpaperSeedRepository
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 
 /**
@@ -150,14 +152,54 @@ interface DataStoreModule {
         fun settingsDataStore(
             @ApplicationContext context: Context,
             @Dispatcher(IO) ioDispatcher: CoroutineDispatcher,
-        ): DataStore<Preferences> =
-            PreferenceDataStoreFactory.create(
-                // A corrupt file starts over with the defaults rather than failing every read.
-                corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-                scope = CoroutineScope(SupervisorJob() + ioDispatcher),
-                produceFile = { context.preferencesDataStoreFile(SETTINGS_FILE) },
-            )
+        ): DataStore<Preferences> {
+            val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+            val store =
+                PreferenceDataStoreFactory.create(
+                    // A corrupt file starts over with the defaults rather than failing every read.
+                    // The corrupt bytes are kept aside first (the newest two): starting over used
+                    // to erase every setting, the app lock included, with nothing left to recover
+                    // from or diagnose (audit 2026-12-29). Whether corruption should instead fail
+                    // closed behind the lock is the owner's call; this only stops the data loss
+                    // being silent and irreversible.
+                    corruptionHandler =
+                        ReplaceFileCorruptionHandler {
+                            archiveCorruptSettings(context)
+                            emptyPreferences()
+                        },
+                    scope = scope,
+                    produceFile = { context.preferencesDataStoreFile(SETTINGS_FILE) },
+                )
+            // Stage 9.8 removed local message-text editing at the owner's
+            // request; the rewritten texts it stored must not linger.
+            scope.launch {
+                runCatching {
+                    store.edit { preferences ->
+                        preferences.asMap().keys
+                            .filter { it.name.startsWith("local_message_text.") }
+                            .forEach { preferences.remove(it) }
+                    }
+                }
+            }
+            return store
+        }
 
         private const val SETTINGS_FILE = "settings"
+    }
+}
+
+/** Copies the corrupt settings file beside itself as `settings.corrupt-<millis>.preferences_pb`, keeping two. */
+private fun archiveCorruptSettings(context: Context) {
+    runCatching {
+        val file = context.preferencesDataStoreFile("settings")
+        if (!file.exists() || file.length() == 0L) return
+        val archive =
+            java.io.File(file.parentFile, "settings.corrupt-${System.currentTimeMillis()}.preferences_pb")
+        file.copyTo(archive, overwrite = false)
+        file.parentFile
+            ?.listFiles { candidate -> candidate.name.startsWith("settings.corrupt-") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(2)
+            ?.forEach { it.delete() }
     }
 }

@@ -384,4 +384,34 @@
         <item quantity="other">你向清单添加了 %1$d 项任务</item>
     </plurals>
     <string name="list_separator">"，"</string>
+    <!-- 音乐播放器（MusicVinylPlayer）。 -->
+    <string name="music_collapse_player">收起播放器</string>
+    <string name="music_audio">音频</string>
+    <string name="music_favourite">收藏</string>
+    <string name="music_unfavourite">取消收藏</string>
+    <string name="music_play">播放</string>
+    <string name="music_pause">暂停</string>
+    <string name="music_previous">上一首</string>
+    <string name="music_next">下一首</string>
+    <string name="music_playlist">播放列表</string>
+    <string name="music_mode_single_loop">单首循环</string>
+    <string name="music_mode_list_loop">列表循环</string>
+    <string name="music_mode_shuffle">随机</string>
+    <string name="music_mode_reverse">列表反转</string>
+    <string name="music_now_playing">正在播放</string>
+    <string name="music_favourites">音乐收藏</string>
+    <string name="music_queue_empty">队列里还没有歌曲</string>
+    <string name="music_favourites_empty">还没有收藏，点播放页的爱心收藏</string>
+    <string name="music_seek">播放进度</string>
+    <!-- 本地编辑信息弹窗（LocalIdentityEditDialog，stage 9.6）。 -->
+    <string name="local_identity_title">本地编辑信息</string>
+    <string name="local_identity_note">只在你这台手机上显示，对方和服务器都不知道。留空的项保持原样。</string>
+    <string name="local_identity_pick_avatar">从相册选头像</string>
+    <string name="local_identity_change_avatar">换头像</string>
+    <string name="local_identity_remove_avatar">去掉头像</string>
+    <string name="local_identity_name">显示名</string>
+    <string name="local_identity_bio">简介 / 签名</string>
+    <string name="local_identity_restore">恢复原样</string>
+    <string name="local_identity_save">保存</string>
+    <string name="local_identity_cancel">取消</string>
 </resources>

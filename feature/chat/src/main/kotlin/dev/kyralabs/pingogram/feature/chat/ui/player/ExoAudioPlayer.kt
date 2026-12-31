@@ -15,6 +15,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -274,7 +275,22 @@ internal class ExoAudioPlayer
                         ),
                     )
                     .setHandleAudioBecomingNoisy(true)
-                    .build()
+                    // Music streams a file TDLib is still downloading through a
+                    // tdlib-file:// scheme Media3 takes for a server stream, so
+                    // without this it buffered as one (50 s / ~131 MB ahead).
+                    // Size it as local playback, as the media viewer does.
+                    .setLoadControl(
+                        DefaultLoadControl
+                            .Builder()
+                            .setBufferDurationsMsForStreaming(
+                                DefaultLoadControl.DEFAULT_MIN_BUFFER_FOR_LOCAL_PLAYBACK_MS,
+                                DefaultLoadControl.DEFAULT_MAX_BUFFER_FOR_LOCAL_PLAYBACK_MS,
+                                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_FOR_LOCAL_PLAYBACK_MS,
+                                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_FOR_LOCAL_PLAYBACK_MS,
+                            ).setPrioritizeTimeOverSizeThresholdsForStreaming(true)
+                            .setTargetBufferBytes(AUDIO_BUFFER_BYTES)
+                            .build(),
+                    ).build()
                     .apply { addListener(playerListener) }
             val audioManager = context.getSystemService(AudioManager::class.java)
             speechFocus =
@@ -322,6 +338,9 @@ internal class ExoAudioPlayer
 
         private companion object {
             const val THREAD_NAME = "ChatAudioPlayer"
+
+        /** Buffered-ahead cap for streamed music: about a minute of high-bitrate audio. */
+        const val AUDIO_BUFFER_BYTES = 16 * 1024 * 1024
 
             /** What moves the position, its speed or the length the main thread reads. */
             val CLOCK_EVENTS =

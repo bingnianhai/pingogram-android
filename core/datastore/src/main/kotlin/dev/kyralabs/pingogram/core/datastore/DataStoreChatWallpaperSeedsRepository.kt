@@ -8,7 +8,6 @@ import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.domain.model.ChatWallpaperSeeds
 import dev.kyralabs.pingogram.core.domain.repository.ChatWallpaperSeedsRepository
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,7 +25,8 @@ class DataStoreChatWallpaperSeedsRepository
                     it.putOrRemove(DARK_SEED, seeds.dark)
                 }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Seeds not saved: ${error.message}"))
             }
     }

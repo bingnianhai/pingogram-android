@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -13,6 +12,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
@@ -49,6 +49,7 @@ import dev.kyralabs.pingogram.account.AccountMenuSource
 import dev.kyralabs.pingogram.account.AccountMenuState
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.Avatar
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialBadge as Badge
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
@@ -160,6 +161,8 @@ internal fun AccountMenuPopup(
     onAdd: () -> Unit,
 ) {
     DropdownMenuPopup(expanded = expanded.value, onDismissRequest = { expanded.value = false }) {
+        // Separate popup window (glass H3): inner glass must not sample the activity recording.
+        CompositionLocalProvider(LocalGlassModalSurface provides true) {
         AccountMenuGroups(
             menu = menu,
             onSwitch = { slot ->
@@ -172,6 +175,7 @@ internal fun AccountMenuPopup(
             },
             onDismiss = { expanded.value = false },
         )
+        }
     }
 }
 

@@ -9,8 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +23,7 @@ import dev.kyralabs.pingogram.core.ui.text.errorMessage
 import dev.kyralabs.pingogram.core.ui.text.isDebuggable
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.settings.R
+import dev.kyralabs.pingogram.feature.settings.ui.GlassTimePickerDialog
 import dev.kyralabs.pingogram.feature.settings.ui.SettingsGroup
 import dev.kyralabs.pingogram.feature.settings.ui.SettingsRow
 import dev.kyralabs.pingogram.feature.settings.ui.SwitchItem
@@ -82,7 +81,9 @@ private fun DigestTimeDialog(
             initialMinute = settings.time.minute,
             is24Hour = DateFormat.is24HourFormat(LocalContext.current),
         )
-    TimePickerDialog(
+    GlassTimePickerDialog(
+        title = stringResource(R.string.settings_daily_digest_time),
+        state = state,
         onDismissRequest = { onEvent(DailyDigestEvent.DismissTime) },
         confirmButton = {
             TextButton(
@@ -95,10 +96,7 @@ private fun DigestTimeDialog(
                 Text(stringResource(R.string.settings_dialog_dismiss))
             }
         },
-        title = { Text(stringResource(R.string.settings_daily_digest_time)) },
-    ) {
-        TimePicker(state = state)
-    }
+    )
 }
 
 /** [time] in the language's short style ("8:30 AM", "08:30"). */

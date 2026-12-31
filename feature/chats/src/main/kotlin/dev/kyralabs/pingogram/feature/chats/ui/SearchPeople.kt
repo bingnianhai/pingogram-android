@@ -72,7 +72,7 @@ private fun Person(
                 .width(sizes.avatarMedium + spacing.extraLarge)
                 // Liquid glass (stage 2): each suggested person is a glass card.
                 .chatsGlass(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     tint = GlassTint.Selected,
                 ).clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = spacing.small)

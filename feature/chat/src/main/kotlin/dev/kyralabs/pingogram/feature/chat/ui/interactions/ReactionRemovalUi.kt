@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialAlertDialog as AlertDialog
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
@@ -59,6 +61,8 @@ internal fun RemoveReactionsButton(
             )
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = 0, count = 1).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                 listOf(false, true).forEachIndexed { index, all ->
                     DropdownMenuItem(
@@ -85,6 +89,7 @@ internal fun RemoveReactionsButton(
                         colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                     )
                 }
+            }
             }
         }
     }
@@ -138,7 +143,7 @@ internal fun RemoveReactionsDialog(
             TextButton(onClick = { onEvent(InteractionsEvent.DismissRemove) }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.interactions_remove_cancel))
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        })
 }
 
 /** What removing does, for the question's text. */

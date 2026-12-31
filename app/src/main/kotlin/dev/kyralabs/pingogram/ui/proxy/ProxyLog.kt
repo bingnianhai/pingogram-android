@@ -53,9 +53,12 @@ internal object ProxyLog {
         val length = file.length()
         if (length < coreLogOffset) coreLogOffset = 0L // truncated/rotated by the core
         if (length == coreLogOffset) return
+        // Only the tail: a core log that grew huge between polls must not
+        // be read whole into memory.
+        val start = maxOf(coreLogOffset, length - 256 * 1024)
         val fresh = runCatching {
             file.inputStream().use { input ->
-                input.skip(coreLogOffset)
+                input.skip(start)
                 input.readBytes().toString(Charsets.UTF_8)
             }
         }.getOrNull() ?: return
@@ -110,6 +113,11 @@ internal object ProxyLog {
                 .takeIf { it.length >= 8 }?.let { out = out.replace(it, "***") }
         }
         out = URL_WITH_QUERY.replace(out, "$1***")
+        // Core logs name routed domains, IPs and packages even at warn
+        // level; none of that belongs in a shared export.
+        out = IPV4_PATTERN.replace(out, "***.***.***.***")
+        out = HOST_FIELD.replace(out) { "${it.groupValues[1]}***" }
+        out = PACKAGE_PATTERN.replace(out, "***.***")
         out = KEY_VALUE_SECRET.replace(out) { "${it.groupValues[1]}***" }
         out = UUID_PATTERN.replace(out, "***-uuid-***")
         out = LONG_HEX.replace(out, "***")
@@ -123,4 +131,10 @@ internal object ProxyLog {
     private val UUID_PATTERN =
         Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
     private val LONG_HEX = Regex("""\b[0-9a-fA-F]{32,}\b""")
+    private val IPV4_PATTERN =
+        Regex("""\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b""")
+    private val HOST_FIELD =
+        Regex("""(?i)((?:host|domain|server|sni|destination|source)["'\s]*[:=]["'\s]*)[^\s"',}\]]+""")
+    private val PACKAGE_PATTERN =
+        Regex("""\b(?:com|org|net|io|dev|cn|me|app)(?:\.[a-zA-Z][a-zA-Z0-9_]*){2,}\b""")
 }

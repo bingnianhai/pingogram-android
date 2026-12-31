@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 
 /**
@@ -307,7 +308,9 @@ private val Message.audio: Pair<Int, Int>?
 private suspend fun FileRepository.downloaded(fileId: Int): String? {
     var requested = false
     var failed = false
-    return observe(fileId)
+    // Bounded like the player's wait: a stalled or user-paused download must not
+    // pin the transcription in its loading state forever.
+    return withTimeoutOrNull(60_000L) { observe(fileId)
         .transformWhile { state ->
             if (state is FileState.Downloaded) {
                 emit(state.path)
@@ -319,5 +322,5 @@ private suspend fun FileRepository.downloaded(fileId: Int): String? {
                 }
                 !failed
             }
-        }.firstOrNull()
+        }.firstOrNull() }
 }

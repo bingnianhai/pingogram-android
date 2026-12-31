@@ -78,7 +78,18 @@ internal class ExoVideoPlayer
         /** Stage 7.0 抖音版视频循环（[setLoopVideos]）；原版播一次。 */
         private var loopVideos = false
 
+        /**
+         * Playback generation: bumped on every [play]/[stop]/[release] and stamped
+         * into the media item id, so a late callback from the previous item (ended,
+         * first frame, error, focus change) cannot land on the new session.
+         */
+        private var generation = 0L
+
         override var listener: VideoPlayer.Listener? = null
+
+        /** Whether [player]'s current item is still this generation's. */
+        private fun isCurrentGeneration(): Boolean =
+            player?.currentMediaItem?.mediaId == generation.toString()
 
         private val playerListener =
             object : Player.Listener {
@@ -86,6 +97,7 @@ internal class ExoVideoPlayer
                     playWhenReady: Boolean,
                     reason: Int,
                 ) {
+                    if (!isCurrentGeneration()) return
                     // Our own calls report themselves; these are audio focus, unplugged headphones and the like.
                     if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                         listener?.onPlayingChanged(playWhenReady)
@@ -93,15 +105,15 @@ internal class ExoVideoPlayer
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED) listener?.onEnded()
+                    if (playbackState == Player.STATE_ENDED && isCurrentGeneration()) listener?.onEnded()
                 }
 
                 override fun onRenderedFirstFrame() {
-                    listener?.onFirstFrame()
+                    if (isCurrentGeneration()) listener?.onFirstFrame()
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    listener?.onError()
+                    if (isCurrentGeneration()) listener?.onError()
                 }
             }
 
@@ -118,6 +130,11 @@ internal class ExoVideoPlayer
             source: PlaySource,
             kind: VideoKind,
         ) {
+            generation++
+            // One audible player at a time across viewer/feed/PiP/profile music:
+            // starting here pauses the others instead of overlapping decoders
+            // and fighting over audio focus.
+            if (kind == VideoKind.Video) pauseOtherPlayers()
             val player = player
             if (player == null) {
                 pending = Pending(source = source, kind = kind)
@@ -163,6 +180,7 @@ internal class ExoVideoPlayer
         }
 
         override fun stop() {
+            generation++
             pending = Pending()
             player?.run {
                 stop()
@@ -171,6 +189,8 @@ internal class ExoVideoPlayer
         }
 
         override fun release() {
+            generation++
+            synchronized(activePlayers) { activePlayers.remove(this) }
             listener = null
             released = true
             pending = Pending()
@@ -198,7 +218,9 @@ internal class ExoVideoPlayer
                     is PlaySource.File -> Uri.fromFile(File(source.path))
                     is PlaySource.Stream -> TdlibDataSource.uriOf(source.fileId)
                 }
-            player.setMediaItem(MediaItem.fromUri(uri))
+            player.setMediaItem(
+                MediaItem.Builder().setUri(uri).setMediaId(generation.toString()).build(),
+            )
             player.prepare()
             player.play()
         }
@@ -208,7 +230,18 @@ internal class ExoVideoPlayer
             if (building || released) return
             building = true
             builder.execute {
-                val built = newPlayer()
+                val built = try {
+                    newPlayer()
+                } catch (_: RuntimeException) {
+                    // A failed build must not wedge the player forever: clear the
+                    // flag, drop the pending ask, report, and let the next play retry.
+                    mainHandler.post {
+                        building = false
+                        pending = Pending()
+                        if (!released) listener?.onError()
+                    }
+                    return@execute
+                }
                 mainHandler.post {
                     building = false
                     if (released) {
@@ -217,6 +250,7 @@ internal class ExoVideoPlayer
                         // Takes the player, with what was asked of it meanwhile.
                         built.addListener(playerListener)
                         player = built
+                        synchronized(activePlayers) { activePlayers.add(this@ExoVideoPlayer) }
                         val asked = pending
                         pending = Pending()
                         if (asked.source != null && asked.kind != null) {
@@ -253,7 +287,22 @@ internal class ExoVideoPlayer
             val paused: Boolean = false,
         )
 
+        /** Pauses every other live player (main thread, as all player calls are). */
+        private fun pauseOtherPlayers() {
+            val others = synchronized(activePlayers) { activePlayers.filter { it !== this } }
+            for (other in others) {
+                val otherPlayer = other.player ?: continue
+                if (otherPlayer.isPlaying) {
+                    otherPlayer.pause()
+                    other.listener?.onPlayingChanged(false)
+                }
+            }
+        }
+
         private companion object {
+            /** Every built, unreleased player, for one-audible-at-a-time. */
+            val activePlayers = mutableSetOf<ExoVideoPlayer>()
+
             /** The thread players are built on, one for the process; idle between builds. */
             val builder: ExecutorService =
                 Executors.newSingleThreadExecutor { runnable ->

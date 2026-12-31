@@ -73,6 +73,9 @@ internal fun ViewerToolbar(
     speed: Float?,
     onEvent: (MediaViewerEvent) -> Unit,
     modifier: Modifier = Modifier,
+    // R04: the original toolbar's speed pick writes the same locked speed the
+    // Douyin capsule promises, instead of desyncing from it.
+    onSpeedChosen: (Float) -> Unit = {},
 ) {
     val idle = actions.pending == null
     HorizontalFloatingToolbar(
@@ -121,6 +124,7 @@ internal fun ViewerToolbar(
             copyPending = Pending(actions.pending == MediaAction.Copy, stringResource(R.string.media_copy_pending)),
             file = file,
             onEvent = onEvent,
+            onSpeedChosen = onSpeedChosen,
         )
     }
 }
@@ -140,6 +144,7 @@ private fun MoreMenu(
     copyPending: Pending,
     file: ItemFile?,
     onEvent: (MediaViewerEvent) -> Unit,
+    onSpeedChosen: (Float) -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showsSpeeds by rememberSaveable { mutableStateOf(false) }
@@ -161,7 +166,7 @@ private fun MoreMenu(
                 onEvent(event)
             }
             if (showsSpeeds && speed != null) {
-                SpeedPage(speed, onBack = { showsSpeeds = false }, onPick = { choose(MediaViewerEvent.SetSpeed(it)) })
+                SpeedPage(speed, onBack = { showsSpeeds = false }, onPick = { onSpeedChosen(it); choose(MediaViewerEvent.SetSpeed(it)) })
                 return@DropdownMenuPopup
             }
             val groups = if (canDelete) 2 else 1

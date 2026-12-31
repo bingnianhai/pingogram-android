@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialHorizontalDivider as HorizontalDivider
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.theme.spacing
 
 /**
  * Stage 3 (owner screenshot): one single glass panel for [items] and the
@@ -31,6 +32,7 @@ internal fun MoreMenuGroups(
     onPick: (BarAction) -> Unit,
 ) {
     val error = MaterialTheme.colorScheme.error
+    val spacing = MaterialTheme.spacing
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShape(0, 1),
         modifier =
@@ -49,11 +51,11 @@ internal fun MoreMenuGroups(
                 onClick = { onPick(item) },
                 leadingIcon = { Icon(painterResource(item.icon), contentDescription = null) },
                 colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = spacing.extraSmall),
             )
         }
         if (items.isNotEmpty() && destructive.isNotEmpty()) {
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(horizontal = spacing.large, vertical = spacing.extraSmall))
         }
         destructive.forEach { item ->
             DropdownMenuItem(
@@ -61,7 +63,7 @@ internal fun MoreMenuGroups(
                 onClick = { onPick(item) },
                 leadingIcon = { Icon(painterResource(item.icon), contentDescription = null) },
                 colors = MenuDefaults.itemColors(textColor = error, leadingIconColor = error).copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = spacing.extraSmall),
             )
         }
     }

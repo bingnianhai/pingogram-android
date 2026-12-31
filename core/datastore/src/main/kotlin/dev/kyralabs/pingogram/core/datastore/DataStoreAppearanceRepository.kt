@@ -1,12 +1,10 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -26,9 +24,7 @@ import dev.kyralabs.pingogram.core.domain.model.ThemePalette
 import dev.kyralabs.pingogram.core.domain.repository.AppearanceRepository
 import dev.kyralabs.pingogram.core.domain.repository.ChatAppearanceRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,8 +43,7 @@ class DataStoreAppearanceRepository
         override val appearance: Flow<AppearanceSettings> =
             dataStore.data
                 // Unreadable settings must not leave the app without a theme.
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it.toAppearanceSettings() }
+                .mapPreferences { it.toAppearanceSettings() }
                 .distinctUntilChanged()
 
         override suspend fun setThemeMode(themeMode: ThemeMode) =
@@ -84,7 +79,8 @@ internal suspend fun DataStore<Preferences>.saveAppearance(change: (MutablePrefe
     try {
         edit(change)
         Outcome.Success(Unit)
-    } catch (error: IOException) {
+    } catch (error: Exception) {
+        if (error is kotlinx.coroutines.CancellationException) throw error
         Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
     }
 

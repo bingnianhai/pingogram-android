@@ -27,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,8 +106,12 @@ internal fun MiniAppBottomBar(
     val secondary = chrome.secondaryButton
     if (main == null && secondary == null) return
     val colors = MaterialTheme.colorScheme
-    // Edge-to-edge bar: glass tint/highlight, but no rounded corners at the screen edge.
-    Surface(shape = RectangleShape, color = colors.pageColor(chrome.bottomBarColor, colors.surfaceContainer)) {
+    // Docked sheet bar: the page's own bottom-bar color on the glass
+    // surface, with the sheet tier's 28dp top corners.
+    Surface(
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = colors.pageColor(chrome.bottomBarColor, colors.surfaceContainer),
+    ) {
         val gap = Arrangement.spacedBy(MaterialTheme.spacing.small)
         val padding = Modifier.navigationBarsPadding().padding(MaterialTheme.spacing.medium)
         val first = chrome.secondaryPosition in listOf(SecondaryButtonPosition.Left, SecondaryButtonPosition.Top)

@@ -22,3 +22,14 @@
 -keep class org.drinkless.tdlib.TdApi$Function { public native java.lang.String toString(); }
 -keep class org.drinkless.tdlib.Client { native <methods>; }
 -keep interface org.drinkless.tdlib.Client$LogMessageHandler { void onLogMessage(int, java.lang.String); }
+
+# sing-box libcore (gomobile AAR, app/libs/libcore.aar in CI): SingBoxCore
+# reaches it only reflectively (Class.forName("libcore.*") + getMethod), and
+# the Go runtime registers natives by class name. Without these keeps R8
+# shrinks/renames the classes and the release proxy core never starts,
+# which debug builds cannot reveal.
+-keep class libcore.** { *; }
+-keep interface libcore.** { *; }
+-keep class go.** { *; }
+-dontwarn libcore.**
+-dontwarn go.**

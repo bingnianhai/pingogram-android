@@ -108,8 +108,11 @@ class KeepConnectedController internal constructor(
         session: Session,
         inForeground: Boolean,
     ) = Decision(
-        startsAfterBoot = enabled,
-        wakesUp = enabled && session != Session.SignedOut,
+        // Signed out everywhere: no boot start and no wake-up work, even
+        // though the setting defaults on. Unknown (TDLib still starting)
+        // keeps the boot receiver so a logged-in reboot still reconnects.
+        startsAfterBoot = enabled && session != Session.SignedOut,
+        wakesUp = enabled && session == Session.LoggedIn,
         action =
             when {
                 !enabled || session == Session.SignedOut -> Action.Stop

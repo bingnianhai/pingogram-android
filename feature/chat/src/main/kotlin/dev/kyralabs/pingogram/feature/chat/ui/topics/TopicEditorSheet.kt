@@ -344,7 +344,7 @@ internal fun DeleteTopicDialog(
         },
         icon = { Icon(painter = painterResource(UiR.drawable.ic_delete), contentDescription = null) },
         title = { Text(stringResource(R.string.topic_delete_title)) },
-        text = { Text(stringResource(R.string.topic_delete_body, deleting.name)) }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        text = { Text(stringResource(R.string.topic_delete_body, deleting.name)) })
 }
 
 /** The name of [this] color, under its chip and for screen readers. */

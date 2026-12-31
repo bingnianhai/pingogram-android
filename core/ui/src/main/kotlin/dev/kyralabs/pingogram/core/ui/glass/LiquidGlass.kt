@@ -34,35 +34,34 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,12 +78,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -96,14 +97,23 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -116,7 +126,10 @@ import dev.kyralabs.pingogram.core.ui.glass.liquid.vibrancy
 import dev.kyralabs.pingogram.core.ui.image.gaussianBlur
 import dev.kyralabs.pingogram.core.ui.theme.PingogramColors
 import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.blur
@@ -214,7 +227,7 @@ object GlassSprings {
 
     /** Maps the 0..1 bounce slider onto a damping ratio around [natural]. */
     private fun damping(natural: Float): Float {
-        val bounce = GlassSettings.params.bounce.coerceIn(0f, 1f)
+        val bounce = GlassSettings.bounce.coerceIn(0f, 1f)
         return if (bounce <= NATURAL_BOUNCE) {
             // 0 -> critically damped (1.0, no overshoot), natural at the default.
             1f + (natural - 1f) * (bounce / NATURAL_BOUNCE)
@@ -268,7 +281,34 @@ data class GlassParams(
 )
 
 object GlassSettings {
-    var params by mutableStateOf(GlassParams())
+    private var paramsState by mutableStateOf(GlassParams())
+
+    /**
+     * The whole parameter set. Draw-phase readers take this; composition
+     * readers must take the per-field derived values below, so dragging
+     * one slider does not recompose every glass surface that happens to
+     * read a different field in composition (audit 2026-12-29, glass M7).
+     */
+    var params: GlassParams
+        get() = paramsState
+        set(value) {
+            paramsState = value
+        }
+
+    val bounce: Float by derivedStateOf { paramsState.bounce }
+    val backgroundStrength: Float by derivedStateOf { paramsState.backgroundStrength }
+    val backgroundBlur: Float by derivedStateOf { paramsState.backgroundBlur }
+    val tintScale: Float by derivedStateOf { paramsState.tintScale }
+    val pinnedBarOpacity: Float by derivedStateOf { paramsState.pinnedBarOpacity }
+
+    /**
+     * True when [backgroundUri] is set but its decode failed (deleted
+     * photo, revoked grant, corrupt file). Page veils key off this, not
+     * the URI alone, so a dead wallpaper does not leave text bare over
+     * the aurora (R12). Cleared on the next successful decode.
+     */
+    var customBackgroundFailed by mutableStateOf(false)
+        internal set
 
     /** Custom background image (AiYuPlayer background_uri), null = aurora. */
     var backgroundUri by mutableStateOf<Uri?>(null)
@@ -316,6 +356,7 @@ object GlassSettings {
             }
         }
         backgroundUri = uri
+        customBackgroundFailed = false
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString("background_uri", uri?.toString()).apply()
     }
@@ -410,7 +451,9 @@ object GlassSettings {
  * [canonicalGlassInteractive]). Alpha recipes are internal to the role.
  */
 /** Stage 3.1 (owner): every settings/profile row and card is the same
- * rounded rectangle — no segmented square/round mix. */
+ * rounded rectangle — no segmented square/round mix. 20dp is the theme's
+ * `shapes.largeIncreased` value (Shape.kt); it stays a plain val because
+ * callers name it outside composition, so keep the two in step by hand. */
 val GlassRowShape: Shape = RoundedCornerShape(20.dp)
 
 object GlassCanonical {
@@ -554,7 +597,7 @@ enum class GlassTint {
         Card -> scheme.surface.copy(alpha = a(0.55f, 0.34f))
         TopBar -> scheme.surface.copy(alpha = a(0.35f, 0.22f))
         Panel -> scheme.surfaceContainerHigh.copy(alpha = a(0.62f, 0.40f))
-        PinnedBar -> scheme.surface.copy(alpha = GlassSettings.params.pinnedBarOpacity.coerceIn(0f, 0.85f))
+        PinnedBar -> scheme.surface.copy(alpha = GlassSettings.pinnedBarOpacity.coerceIn(0f, 0.85f))
         Transparent -> Color.Transparent
         BubbleOwn -> bubbles!!.outgoingBubble.container.copy(alpha = a(BUBBLE_TINT_ALPHA, 0.58f))
         BubbleOther -> bubbles!!.incomingBubble.container.copy(alpha = a(BUBBLE_TINT_ALPHA, 0.58f))
@@ -625,6 +668,9 @@ fun rememberGlassBackdrop(): GlassBackdrop {
  */
 @Composable
 fun GlassShaderWarmup(modifier: Modifier = Modifier) {
+    // Below API 33 there is no AGSL lens to compile and glassBody never
+    // samples; recording a backdrop there is pure waste (glass M11).
+    if (Build.VERSION.SDK_INT < 33) return
     var warmed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // Let the first frames settle; warm during idle, not startup.
@@ -664,6 +710,24 @@ fun GlassShaderWarmup(modifier: Modifier = Modifier) {
                     .alpha(0.02f)
                     .canonicalGlass(tint = GlassTint.BubbleOther, sampling = GlassSampling.Half),
             )
+            // Frosted overlay glass (long-press menu) blurs its sampled
+            // scene at the 16dp floor — a blur-chain variant the chips
+            // above never compile, so the first long press paid for it
+            // (glass L7). Warm it, plus the modal snapshot body.
+            CompositionLocalProvider(LocalGlassFrosted provides true) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .alpha(0.02f)
+                        .canonicalGlass(tint = GlassTint.Menu, sampling = GlassSampling.Half),
+                )
+            }
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .alpha(0.02f)
+                    .canonicalGlass(tint = GlassTint.Dialog, sampling = GlassSampling.Fallback),
+            )
         }
     }
 }
@@ -689,7 +753,10 @@ fun Modifier.glassContentSource(backdrop: GlassBackdrop): Modifier =
 
 /** Marks the app background as the backdrop source for glass buttons. */
 fun Modifier.glassBackdropSource(backdrop: GlassBackdrop): Modifier =
-    layerBackdrop(backdrop.layerBackdrop)
+    // Below API 33 glassBody always takes the fallback recipe (no AGSL
+    // lens), so recording every backdrop is a full-screen offscreen
+    // pass nobody samples (glass M11).
+    if (Build.VERSION.SDK_INT >= 33) layerBackdrop(backdrop.layerBackdrop) else this
 
 /**
  * The background layer in-page glass refracts — and, since stage 2.3, the
@@ -714,11 +781,21 @@ fun Modifier.glassBackdropSource(backdrop: GlassBackdrop): Modifier =
  * ([GlassParams.backgroundStrength], default 0.85, 0 = plain surface).
  */
 
-/** Decodes the custom background like AiYuPlayer AppBackground (full res, sample only past 4320x7680). */
+/**
+ * Decodes the custom background sampled to the window, never whole-file.
+ * The old decode read the entire file into a ByteArray and only sampled
+ * past 4320x7680, so a large photo cost its file size plus a ~133MB
+ * ARGB bitmap before any recording layer (audit 2026-12-29, glass H1).
+ * Now: a bounds pass over a stream, a power-of-two sample that keeps
+ * the decode at window size (centre-crop needs cover, so both axes
+ * stay at or above the window while they can), and hard caps of
+ * 4096px per side / 8MP total (~33MB worst case) whatever the source.
+ */
 // Stage 3.2 perf: one shared decode. Every screen's glassContentSource used
 // to decode the full-resolution custom background again (4+ copies in RAM).
 private var customBackgroundCacheUri: Uri? = null
 private var customBackgroundCache by mutableStateOf<ImageBitmap?>(null)
+private var customBackgroundDecodeGeneration = 0
 
 @Composable
 private fun rememberCustomBackground(): ImageBitmap? {
@@ -728,28 +805,66 @@ private fun rememberCustomBackground(): ImageBitmap? {
         if (uri == customBackgroundCacheUri && (uri == null || customBackgroundCache != null)) {
             return@LaunchedEffect
         }
-        customBackgroundCacheUri = uri
-        customBackgroundCache = if (uri == null) null else withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    val bytes = input.readBytes()
+        val generation = ++customBackgroundDecodeGeneration
+        val decoded = if (uri == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val metrics = context.resources.displayMetrics
+                    val targetW = metrics.widthPixels.coerceAtLeast(1)
+                    val targetH = metrics.heightPixels.coerceAtLeast(1)
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        BitmapFactory.decodeStream(input, null, bounds)
+                    }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
                     var sample = 1
-                    while (bounds.outWidth / sample > 4320 || bounds.outHeight / sample > 7680) sample *= 2
-                    BitmapFactory.decodeByteArray(
-                        bytes, 0, bytes.size,
-                        BitmapFactory.Options().apply { inSampleSize = sample },
-                    )?.asImageBitmap()
-                }
-            }.getOrNull()
+                    // Halve while the result still covers the window on
+                    // both axes; then enforce the hard caps for extreme
+                    // aspect ratios the cover rule cannot shrink.
+                    while (
+                        bounds.outWidth / (sample * 2) >= targetW &&
+                        bounds.outHeight / (sample * 2) >= targetH
+                    ) {
+                        sample *= 2
+                    }
+                    while (
+                        bounds.outWidth / sample > 4096 ||
+                        bounds.outHeight / sample > 4096 ||
+                        (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 8_388_608L
+                    ) {
+                        sample *= 2
+                    }
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        BitmapFactory.decodeStream(
+                            input,
+                            null,
+                            BitmapFactory.Options().apply { inSampleSize = sample },
+                        )?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
         }
+        // A slower decode of a wallpaper the user has already replaced
+        // must not land over the newer one (glass L6).
+        if (generation != customBackgroundDecodeGeneration) return@LaunchedEffect
+        customBackgroundCacheUri = uri
+        customBackgroundCache = decoded
+        GlassSettings.customBackgroundFailed = uri != null && decoded == null
     }
-    return if (uri == null) null else customBackgroundCache
+    // Never hand out the previous wallpaper under a new URI while its
+    // decode is still in flight (glass L6).
+    return if (uri == null || uri != customBackgroundCacheUri) null else customBackgroundCache
 }
 
 private fun DrawScope.drawCustomBackground(bitmap: ImageBitmap, blurDp: Float) {
     // Original image, centre-crop, no scrim/darkening (owner rule).
+    // Modal containers centre-crop the snapshot too: the snapshot is
+    // the chat wallpaper layer and the container lives in its own
+    // window, so core/ui has no shared coordinate space to slice the
+    // exact region behind it (glass M10 needs the provider to pass
+    // window bounds; see fix10-glass.md).
     val scale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
     val srcW = (size.width / scale).toInt().coerceIn(1, bitmap.width)
     val srcH = (size.height / scale).toInt().coerceIn(1, bitmap.height)
@@ -776,7 +891,7 @@ private fun DrawScope.drawCustomBackground(bitmap: ImageBitmap, blurDp: Float) {
         val smallW = (size.width / factor).toInt().coerceAtLeast(8)
         val smallH = (size.height / factor).toInt().coerceAtLeast(8)
         val key = "${System.identityHashCode(bitmap)}:${bitmap.width}x${bitmap.height}:$srcX,$srcY,$srcW,$srcH:$smallW,$smallH:${(cappedBlur * 10f).toInt()}"
-        val cachedSmall = WallpaperBlurCache.bitmap?.takeIf { !it.isRecycled }
+        val cachedSmall = WallpaperBlurCache.get(key)?.takeIf { !it.isRecycled }
         // Stage 6.6 (owner: 长按点转发直接闪退): the chat modal snapshot
         // comes from GraphicsLayer.toImageBitmap(), a HARDWARE bitmap.
         // The mip chain below draws the source into software bitmaps,
@@ -791,7 +906,7 @@ private fun DrawScope.drawCustomBackground(bitmap: ImageBitmap, blurDp: Float) {
         // a blur failure take the app down: fall back to the sharp
         // image under the modal tint and log it.
         val small: android.graphics.Bitmap? = try {
-            if (WallpaperBlurCache.key == key && cachedSmall != null) {
+            if (cachedSmall != null) {
                 cachedSmall
         } else {
             val paint = android.graphics.Paint().apply { isFilterBitmap = true }
@@ -870,8 +985,7 @@ private fun DrawScope.drawCustomBackground(bitmap: ImageBitmap, blurDp: Float) {
                 bmp.recycle()
                 bmp = blurred
             }
-            WallpaperBlurCache.key = key
-            WallpaperBlurCache.bitmap = bmp
+            WallpaperBlurCache.put(key, bmp)
             bmp
         }
         } catch (e: Exception) {
@@ -907,10 +1021,33 @@ private fun DrawScope.drawCustomBackground(bitmap: ImageBitmap, blurDp: Float) {
     }
 }
 
-/** Single-entry cache for the downscaled blurred wallpaper (stage 5.6). Main thread only. */
+/** 
+ * Small LRU cache for downscaled blurred wallpapers (stage 5.6).
+ * One slot thrashed whenever the page layer and a modal container (or
+ * two window sizes in split screen) alternated blur sizes, rebuilding
+ * the mip chain in the draw phase every frame and never recycling the
+ * loser (glass M2/L5). Four slots cover page + modal + split sizes;
+ * evicted bitmaps are recycled — they are only ever drawn
+ * synchronously inside drawCustomBackground, never captured across
+ * frames, so recycling on eviction cannot tear a live draw.
+ * Main thread only.
+ */
 private object WallpaperBlurCache {
-    var key: String? = null
-    var bitmap: android.graphics.Bitmap? = null
+    private const val MAX_ENTRIES = 4
+    private val entries = LinkedHashMap<String, android.graphics.Bitmap>(MAX_ENTRIES, 0.75f, true)
+
+    fun get(key: String): android.graphics.Bitmap? = entries[key]
+
+    fun put(key: String, bitmap: android.graphics.Bitmap) {
+        entries.put(key, bitmap)?.let { replaced ->
+            if (replaced !== bitmap && !replaced.isRecycled) replaced.recycle()
+        }
+        while (entries.size > MAX_ENTRIES) {
+            val eldest = entries.entries.first()
+            entries.remove(eldest.key)
+            if (!eldest.value.isRecycled) eldest.value.recycle()
+        }
+    }
 }
 
 @Composable
@@ -937,12 +1074,18 @@ fun GlassBackdropBackground(backdrop: GlassBackdrop, modifier: Modifier = Modifi
 
 /** Paints the same aurora visibly (stage 2.4: inside the content recording, so the bar refracts it too). */
 @Composable
-fun Modifier.glassAuroraBackground(useGlobalWallpaper: Boolean = true): Modifier {
+fun Modifier.glassAuroraBackground(
+    useGlobalWallpaper: Boolean = true,
+    // Extra wallpaper blur on top of the user's 背景模糊, baked into the
+    // cached blurred bitmap instead of a resident full-screen blur
+    // layer (the music player's backdrop, glass L4).
+    extraBlurDp: Float = 0f,
+): Modifier {
     // Stage 4.8: the custom background is the global wallpaper — every
     // scene except the inside of a conversation, which keeps its own
     // chat wallpaper (ChatScreen passes false and gets plain aurora).
     val custom = if (useGlobalWallpaper) rememberCustomBackground() else null
-    return cachedAuroraBackground(custom)
+    return cachedAuroraBackground(custom, extraBlurDp)
 }
 
 /**
@@ -953,7 +1096,7 @@ fun Modifier.glassAuroraBackground(useGlobalWallpaper: Boolean = true): Modifier
  * invalidate the cache, not composition) and blit it. Same pixels.
  */
 @Composable
-private fun Modifier.cachedAuroraBackground(custom: ImageBitmap?): Modifier {
+private fun Modifier.cachedAuroraBackground(custom: ImageBitmap?, extraBlurDp: Float = 0f): Modifier {
     val colors = MaterialTheme.colorScheme
     // Stage 3.3 pull perf: drawWithCache re-runs whenever the size changes,
     // and a pull-down header used to shrink the recorded list box every
@@ -968,24 +1111,26 @@ private fun Modifier.cachedAuroraBackground(custom: ImageBitmap?): Modifier {
     // bitmap in its first transition frame — the click-then-stall the
     // owner felt on entering a chat or a settings page (Back was
     // smooth: nothing new composes). Pages now blit the shared bitmap.
-    val holder = AuroraBitmapCache.holder
     // Stage 5.7: read in composition, not only inside drawWithCache —
     // the owner dragged 壁纸模糊 and saw nothing change; subscribing
     // here guarantees a fresh modifier (and redraw) per slider step.
-    val strength = GlassSettings.params.backgroundStrength.coerceIn(0f, 1.5f)
-    val bgBlur = GlassSettings.params.backgroundBlur.coerceIn(0f, 20f)
+    // Per-field derived reads: dragging an unrelated glass slider no
+    // longer recomposes every aurora root (glass M7).
+    val strength = GlassSettings.backgroundStrength.coerceIn(0f, 1.5f)
+    val bgBlur = (GlassSettings.backgroundBlur + extraBlurDp).coerceIn(0f, 24f)
     return drawWithCache {
         if (custom != null) {
             onDrawBehind { drawAurora(colors, strength, custom, bgBlur) }
         } else {
             val w = size.width.toInt().coerceAtLeast(1)
             val h = size.height.toInt().coerceAtLeast(1)
+            // Multi-slot: split-screen / multi-window widths alternate
+            // between two sizes, and a single holder re-rasterised ten
+            // gradients on every alternation (glass L5).
+            val holder = AuroraBitmapCache.holderFor(w, colors, strength, bgBlur)
             val cached = holder.bitmap
             val bitmap =
-                if (
-                    cached != null && holder.width == w && holder.height >= h &&
-                    holder.colors == colors && holder.strength == strength && holder.bgBlur == bgBlur
-                ) {
+                if (cached != null && holder.height >= h) {
                     cached
                 } else {
                     ImageBitmap(w, h).also { fresh ->
@@ -1013,7 +1158,25 @@ private fun Modifier.cachedAuroraBackground(custom: ImageBitmap?): Modifier {
 
 /** Process-wide aurora bitmap cache (stage 4.3, see [cachedAuroraBackground]). Main thread only. */
 private object AuroraBitmapCache {
-    val holder = AuroraBitmapHolder()
+    private const val MAX_HOLDERS = 3
+    private val holders = ArrayDeque<AuroraBitmapHolder>()
+
+    fun holderFor(width: Int, colors: ColorScheme, strength: Float, bgBlur: Float): AuroraBitmapHolder {
+        val existing = holders.firstOrNull {
+            it.width == width && it.colors == colors && it.strength == strength && it.bgBlur == bgBlur
+        }
+        if (existing != null) {
+            holders.remove(existing)
+            holders.addLast(existing)
+            return existing
+        }
+        val fresh = AuroraBitmapHolder()
+        holders.addLast(fresh)
+        // Evicted holders are dropped, not recycled: a live
+        // drawWithCache lambda may still capture their bitmap.
+        while (holders.size > MAX_HOLDERS) holders.removeFirst()
+        return fresh
+    }
 }
 
 /** The aurora bitmap [cachedAuroraBackground] reuses across size changes (stage 3.3). */
@@ -1127,6 +1290,33 @@ private fun DrawScope.drawAurora(
     }
 }
 
+/**
+ * Per-surface draw cache (glass M9): the sheen/elevation brushes and
+ * the highlight path+brush used to be allocated on every draw of every
+ * glass surface. One holder per glassBody instance, keyed by the exact
+ * inputs; a hit reuses the objects, a miss rebuilds and stores.
+ * Main thread only (draw phase).
+ */
+private class GlassDrawCache {
+    var sheenKey: Long = Long.MIN_VALUE
+    var sheenBrush: Brush? = null
+    var elevationKey: Long = Long.MIN_VALUE
+    var elevationBrush: Brush? = null
+    var highlightShape: Shape? = null
+    var highlightSize: Size = Size.Zero
+    var highlightLayoutDirection: androidx.compose.ui.unit.LayoutDirection? = null
+    var highlightDensity: Float = 0f
+    var highlightStrength: Float = Float.NaN
+    var highlightPath: Path? = null
+    var highlightBrush: Brush? = null
+    var highlightRimWidth: Float = 0f
+    var clipShape: Shape? = null
+    var clipSize: Size = Size.Zero
+    var clipLayoutDirection: androidx.compose.ui.unit.LayoutDirection? = null
+    var clipDensity: Float = 0f
+    var clipPath: Path? = null
+}
+
 private fun DrawScope.drawGlassSurface(
     tint: Color,
     press: Float,
@@ -1140,30 +1330,42 @@ private fun DrawScope.drawGlassSurface(
     // surfaces (folder bar, top bar, toolbar pill) whose outline would
     // otherwise rely on a grey edge. The bar passes 0 and is unchanged.
     elevationHint: Float = 0f,
+    cache: GlassDrawCache? = null,
 ) {
     val p = GlassSettings.params
     // No outline-coloured body (stage 4.2): the bar passes none, so
     // nothing else does either.
     if (body != Color.Transparent) drawRect(body)
-    drawRect(tint.copy(alpha = (tint.alpha * p.tintScale).coerceIn(0f, 1f)))
-    drawRect(
-        brush = Brush.verticalGradient(
-            // Stage 4.1: gentler sheen — the full-strength top band behind
-            // row text read as an embossed ghost of the glyphs.
-            0f to Color.White.copy(
-                alpha = ((p.sheen * if (fallback) 0.45f else 0.65f) + 0.07f * press).coerceIn(0f, 1f),
-            ),
-            0.5f to Color.Transparent,
-            1f to Color.Black.copy(alpha = 0.02f),
-        )
-    )
+    // Thin tint is the iron rule: the 表面底色 slider runs to 3x, which
+    // turned thick roles (Sheet/Bubble 0.58-0.66) into opaque slabs
+    // with the refraction buried (glass L1). Cap the scaled alpha
+    // below opaque; at the default scale of 1 nothing changes.
+    val tintAlpha = (tint.alpha * p.tintScale).coerceIn(0f, maxOf(tint.alpha, 0.88f))
+    drawRect(tint.copy(alpha = tintAlpha))
+    // Stage 4.1: gentler sheen — the full-strength top band behind
+    // row text read as an embossed ghost of the glyphs.
+    val sheenAlpha = ((p.sheen * if (fallback) 0.45f else 0.65f) + 0.07f * press).coerceIn(0f, 1f)
+    val sheenKey = (sheenAlpha.toBits().toLong() shl 1) or if (fallback) 1L else 0L
+    val sheenBrush = cache?.sheenBrush?.takeIf { cache.sheenKey == sheenKey } ?: Brush.verticalGradient(
+        0f to Color.White.copy(alpha = sheenAlpha),
+        0.5f to Color.Transparent,
+        1f to Color.Black.copy(alpha = 0.02f),
+    ).also {
+        cache?.sheenKey = sheenKey
+        cache?.sheenBrush = it
+    }
+    drawRect(brush = sheenBrush)
     if (elevationHint > 0f) {
-        drawRect(
-            brush = Brush.verticalGradient(
+        val elevationKey = elevationHint.toBits().toLong()
+        val elevationBrush = cache?.elevationBrush?.takeIf { cache.elevationKey == elevationKey }
+            ?: Brush.verticalGradient(
                 0.65f to Color.Transparent,
                 1f to Color.Black.copy(alpha = (0.07f * elevationHint).coerceIn(0f, 1f)),
-            )
-        )
+            ).also {
+                cache?.elevationKey = elevationKey
+                cache?.elevationBrush = it
+            }
+        drawRect(brush = elevationBrush)
     }
 }
 
@@ -1190,10 +1392,24 @@ private fun DrawScope.drawGlassSurface(
  *   caller's clip on edge-hugging rows. The diagonal (bar) rim keeps
  *   its exact original geometry, centred on the outline.
  */
-private fun DrawScope.drawGlassHighlight(shape: Shape, press: Float) {
+private fun DrawScope.drawGlassHighlight(shape: Shape, press: Float, cache: GlassDrawCache? = null) {
     // Stage 6.5: 白边强度 multiplies the rim alpha; default 1 keeps the
     // canonical bar rim byte-identical.
-    val h = GlassSettings.params.highlight * GlassSettings.params.rimIntensity.coerceIn(0f, 2f)
+    val rimIntensity = GlassSettings.params.rimIntensity.coerceIn(0f, 2f)
+    val h = GlassSettings.params.highlight * rimIntensity
+    if (
+        cache != null && cache.highlightPath != null && cache.highlightBrush != null &&
+        cache.highlightShape == shape && cache.highlightSize == size &&
+        cache.highlightLayoutDirection == layoutDirection &&
+        cache.highlightDensity == density && cache.highlightStrength == h
+    ) {
+        drawPath(
+            path = cache.highlightPath!!,
+            brush = cache.highlightBrush!!,
+            style = Stroke(width = cache.highlightRimWidth),
+        )
+        return
+    }
     val outline = shape.createOutline(size, layoutDirection, this)
     val cornerRadius = when (outline) {
         is androidx.compose.ui.graphics.Outline.Rounded -> maxOf(
@@ -1213,15 +1429,28 @@ private fun DrawScope.drawGlassHighlight(shape: Shape, press: Float) {
     // take a thinner, weaker rim so the button is tint + refraction
     // with no drawn ring. The bar pill and its indicator are long
     // (aspect > 1.6) and keep the canonical rim byte-identical.
-    val disc = size.minDimension <= 56.dp.toPx() &&
-        maxOf(size.width, size.height) <= size.minDimension * 1.25f &&
-        cornerRadius >= size.minDimension * 0.35f
-    val rimWidth = if (disc) {
-        0.6f.dp.toPx()
-    } else {
-        minOf(1.5f.dp.toPx(), cornerRadius * 0.12f).coerceAtLeast(0.5f.dp.toPx())
+    // R10: disc-ness is continuous (size/aspect/roundness factors), so
+    // neighbouring 56dp and 57dp buttons no longer straddle a hard
+    // threshold with one ringed and one not, and an animated scale
+    // crossing the old boundary does not pop the rim.
+    val shortPx = size.minDimension.coerceAtLeast(1f)
+    val shortDp = shortPx / density
+    val aspect = maxOf(size.width, size.height) / shortPx
+    val roundness = (cornerRadius / (shortPx / 2f)).coerceIn(0f, 1f)
+    val sizeFactor = ((72f - shortDp) / (72f - 48f)).coerceIn(0f, 1f)
+    val aspectFactor = ((1.35f - aspect) / (1.35f - 1.1f)).coerceIn(0f, 1f)
+    val roundFactor = ((roundness - 0.35f) / (0.7f - 0.35f)).coerceIn(0f, 1f)
+    var discness = sizeFactor * aspectFactor * roundFactor
+    // R11: 白边强度 past 1 progressively releases the disc weakening,
+    // so pulling the slider to 2 can actually give round buttons a rim
+    // instead of discs topping out at 0.8 alpha while every other
+    // surface clamps at 1. At or below 1 the disc recipe is unchanged.
+    if (rimIntensity > 1f) {
+        discness *= 1f - (rimIntensity - 1f).coerceIn(0f, 1f) * 0.75f
     }
-    val rimScale = if (disc) 0.4f else 1f
+    val canonicalWidth = minOf(1.5f.dp.toPx(), cornerRadius * 0.12f).coerceAtLeast(0.5f.dp.toPx())
+    val rimWidth = canonicalWidth + (0.6f.dp.toPx() - canonicalWidth) * discness
+    val rimScale = 1f + (0.4f - 1f) * discness
     val edgeNormal = cornerRadius < size.minDimension * 0.35f &&
         maxOf(size.width, size.height) > size.minDimension * 1.6f
     val brush = if (edgeNormal) {
@@ -1245,8 +1474,19 @@ private fun DrawScope.drawGlassHighlight(shape: Shape, press: Float) {
             end = Offset(size.width, size.height),
         )
     }
+    val path = shapePath(shape, insetPx = if (edgeNormal) rimWidth / 2f else 0f)
+    if (cache != null) {
+        cache.highlightShape = shape
+        cache.highlightSize = size
+        cache.highlightLayoutDirection = layoutDirection
+        cache.highlightDensity = density
+        cache.highlightStrength = h
+        cache.highlightPath = path
+        cache.highlightBrush = brush
+        cache.highlightRimWidth = rimWidth
+    }
     drawPath(
-        path = shapePath(shape, insetPx = if (edgeNormal) rimWidth / 2f else 0f),
+        path = path,
         brush = brush,
         style = Stroke(width = rimWidth),
     )
@@ -1361,7 +1601,20 @@ private fun Modifier.glassBody(
     val backdrop = LocalGlassBackdrop.current
     val inModal = LocalGlassModalSurface.current
     val frosted = LocalGlassFrosted.current
-    val effectiveSampling = if (inModal) GlassSampling.Fallback else sampling
+    // The lens shader is a rounded-rect SDF: a non-corner shape (cookie
+    // avatar masks, generic paths) silently got no refraction while
+    // still paying the full backdrop sampling cost (glass M5). Such
+    // surfaces take the fallback recipe instead. Bubble tints are
+    // exempt: their sampling carries the 消息模糊 body even when the
+    // bubble outline is not corner-based.
+    val effectiveSampling = if (
+        inModal || (shape !is CornerBasedShape && !tint.isBubble)
+    ) {
+        GlassSampling.Fallback
+    } else {
+        sampling
+    }
+    val drawCache = remember { GlassDrawCache() }
     // Stage 5.5 modal glass: menus/sheets/dialogs live in separate windows and cannot
     // sample the recording layer, so their container draws the same global wallpaper
     // (or aurora) blurred as its body — snapshot glass, canonical tint/sheen/rim on top.
@@ -1438,7 +1691,10 @@ private fun Modifier.glassBody(
                 padding = maxOf(
                     padding,
                     40.dp.toPx(),
-                    gp.refractionAmount.dp.toPx(),
+                    // +14 is the press-raised refraction amount below:
+                    // raising padding mid-press rebuilt the blur chain
+                    // (glass M4), so cover full press up front.
+                    (gp.refractionAmount + 14f).dp.toPx(),
                     blurRadius.dp.toPx(),
                 )
                 if (effectiveSampling == GlassSampling.Half) {
@@ -1468,10 +1724,11 @@ private fun Modifier.glassBody(
                     pressProgress().coerceIn(0f, 1f),
                     body = Color.Transparent,
                     elevationHint = elevationHint,
+                    cache = drawCache,
                 )
             },
             onDrawFront = {
-                drawGlassHighlight(shape, pressProgress().coerceIn(0f, 1f))
+                drawGlassHighlight(shape, pressProgress().coerceIn(0f, 1f), drawCache)
             },
         )
     } else {
@@ -1484,7 +1741,18 @@ private fun Modifier.glassBody(
             }
             .drawBehind {
                 val press = pressProgress().coerceIn(0f, 1f)
-                clipPath(shapePath(shape)) {
+                val clip = drawCache.clipPath?.takeIf {
+                    drawCache.clipShape == shape && drawCache.clipSize == size &&
+                        drawCache.clipLayoutDirection == layoutDirection &&
+                        drawCache.clipDensity == density
+                } ?: shapePath(shape).also {
+                    drawCache.clipShape = shape
+                    drawCache.clipSize = size
+                    drawCache.clipLayoutDirection = layoutDirection
+                    drawCache.clipDensity = density
+                    drawCache.clipPath = it
+                }
+                clipPath(clip) {
                     if (isModalTint) {
                         val gp = GlassSettings.params
                         if (modalSnapshot != null) {
@@ -1505,9 +1773,10 @@ private fun Modifier.glassBody(
                         body = Color.Transparent,
                         fallback = !isModalTint,
                         elevationHint = elevationHint,
+                        cache = drawCache,
                     )
                 }
-                drawGlassHighlight(shape, press)
+                drawGlassHighlight(shape, press, drawCache)
             }
     }
 }
@@ -1515,6 +1784,36 @@ private fun Modifier.glassBody(
 // ---------------------------------------------------------------------------
 // Glass button components — used for every button in the app.
 // ---------------------------------------------------------------------------
+
+/**
+ * Press progress driven straight from the interaction stream: the old
+ * collectIsPressedAsState path recomposed the whole button on every
+ * press/release (glass M8). The Animatable is read in the draw/layer
+ * phase only; the spring spec is read at press time, so the Q弹 slider
+ * applies live without recomposing buttons either.
+ */
+@Composable
+private fun rememberPressAnim(interactionSource: MutableInteractionSource): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val pressAnim = remember { Animatable(0f) }
+    LaunchedEffect(interactionSource) {
+        var job: Job? = null
+        interactionSource.interactions.collect { interaction ->
+            val target = when (interaction) {
+                is PressInteraction.Press -> 1f
+                is PressInteraction.Release, is PressInteraction.Cancel -> 0f
+                else -> return@collect
+            }
+            job?.cancel()
+            job = launch {
+                pressAnim.animateTo(
+                    target,
+                    if (target == 1f) GlassSprings.pressIn else GlassSprings.pressOut,
+                )
+            }
+        }
+    }
+    return pressAnim
+}
 
 @Composable
 fun GlassButton(
@@ -1532,11 +1831,7 @@ fun GlassButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressAnim = remember { Animatable(0f) }
-    LaunchedEffect(pressed) {
-        pressAnim.animateTo(if (pressed) 1f else 0f, if (pressed) GlassSprings.pressIn else GlassSprings.pressOut)
-    }
+    val pressAnim = rememberPressAnim(interactionSource)
     val press: () -> Float = { pressAnim.value }
     val resolvedContentColor =
         if (contentColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else contentColor
@@ -1550,8 +1845,8 @@ fun GlassButton(
                     tint = tint,
                     sampling = sampling,
                     pressProgress = press,
-                    pressScaleX = 1f + 0.03f + 0.07f * GlassSettings.params.bounce.coerceIn(0f, 1f),
-                    pressScaleY = 1f - 0.03f - 0.05f * GlassSettings.params.bounce.coerceIn(0f, 1f),
+                    pressScaleX = 1f + 0.03f + 0.07f * GlassSettings.bounce.coerceIn(0f, 1f),
+                    pressScaleY = 1f - 0.03f - 0.05f * GlassSettings.bounce.coerceIn(0f, 1f),
                 )
                 .innerShadow(shape = shape) {
                     InnerShadow(
@@ -1594,35 +1889,18 @@ fun GlassIconButton(
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressAnim = remember { Animatable(0f) }
-    LaunchedEffect(pressed) {
-        pressAnim.animateTo(if (pressed) 1f else 0f, if (pressed) GlassSprings.pressIn else GlassSprings.pressOut)
-    }
+    val pressAnim = rememberPressAnim(interactionSource)
     val press: () -> Float = { pressAnim.value }
     val resolvedContentColor =
         if (contentColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else contentColor
     CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+        // UI-38: the disc keeps its size (42dp by default); the touch
+        // target around it is the 48dp minimum, as Material's own icon
+        // button and GlassToolbarIconButton already lay out. A caller
+        // that fixes a smaller size in [modifier] still wins.
         Box(
             modifier = modifier
-                .size(size)
-                .alpha(if (enabled) 1f else disabledAlpha)
-                .clip(shape)
-                .canonicalGlassInteractive(
-                    shape = shape,
-                    tint = tint,
-                    sampling = sampling,
-                    pressProgress = press,
-                    pressScaleX = 1f + 0.03f + 0.07f * GlassSettings.params.bounce.coerceIn(0f, 1f),
-                    pressScaleY = 1f - 0.03f - 0.05f * GlassSettings.params.bounce.coerceIn(0f, 1f),
-                )
-                .innerShadow(shape = shape) {
-                    InnerShadow(
-                        radius = 7.dp * press(),
-                        color = Color.Black.copy(alpha = 0.18f),
-                        alpha = press(),
-                    )
-                }
+                .minimumInteractiveComponentSize()
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -1633,7 +1911,30 @@ fun GlassIconButton(
                 .semantics { role = Role.Button },
             contentAlignment = Alignment.Center,
         ) {
-            content()
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .alpha(if (enabled) 1f else disabledAlpha)
+                    .clip(shape)
+                    .canonicalGlassInteractive(
+                        shape = shape,
+                        tint = tint,
+                        sampling = sampling,
+                        pressProgress = press,
+                        pressScaleX = 1f + 0.03f + 0.07f * GlassSettings.bounce.coerceIn(0f, 1f),
+                        pressScaleY = 1f - 0.03f - 0.05f * GlassSettings.bounce.coerceIn(0f, 1f),
+                    )
+                    .innerShadow(shape = shape) {
+                        InnerShadow(
+                            radius = 7.dp * press(),
+                            color = Color.Black.copy(alpha = 0.18f),
+                            alpha = press(),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                content()
+            }
         }
     }
 }
@@ -1645,8 +1946,10 @@ fun GlassChip(
     label: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    // labelLarge's size, matching the alias chips (chipImpl); the old
+    // private 15sp/Bold scale drifted from every other chip (UI-21).
+    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
 ) {
     val colors = MaterialTheme.colorScheme
     GlassButton(
@@ -1660,12 +1963,19 @@ fun GlassChip(
         contentPadding = contentPadding,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Box(Modifier.size(6.dp))
         }
         Text(
             label,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            // The alias chips' label styles, not a private weight scale:
+            // selected is labelLargeEmphasized, unselected labelLarge.
+            style =
+                if (selected) {
+                    MaterialTheme.typography.labelLargeEmphasized
+                } else {
+                    MaterialTheme.typography.labelLarge
+                },
             fontSize = fontSize,
             maxLines = 1,
         )
@@ -1676,7 +1986,8 @@ fun GlassChip(
 @Composable
 fun GlassPanel(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    // The row/card档 (GlassRowShape 20dp), not a private 24dp (UI-11).
+    shape: Shape = GlassRowShape,
     tint: GlassTint = GlassTint.Surface,
     sampling: GlassSampling = GlassSampling.Half,
     content: @Composable () -> Unit,
@@ -1687,105 +1998,6 @@ fun GlassPanel(
             .canonicalGlass(shape = shape, tint = tint, sampling = sampling)
     ) {
         content()
-    }
-}
-
-/**
- * KernelSU-style floating liquid-glass bottom navigation bar: a glass
- * capsule with a mint glass indicator that springs between items.
- */
-@Composable
-fun GlassBottomBar(
-    // Painter, not ImageVector: this codebase draws icons from drawable resources.
-    items: List<Pair<String, Painter>>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(50)
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(shape)
-            // A bottom bar is the canonical Full tier, like the
-            // floating navigation bar pill itself.
-            .canonicalGlass(shape = shape, sampling = GlassSampling.Full)
-            .padding(5.dp)
-    ) {
-        val itemWidth = maxWidth / items.size
-        // Stage 3.4, KSU BottomBarMiuix / DampedDragAnimation model: the
-        // indicator is one Animatable driven by the lead spring; its
-        // velocity stretches the capsule (trailing-edge lag) and squashes
-        // it vertically, read in the layer phase so travel never
-        // recomposes the bar. Spec read without observation (stage 3.2).
-        val indicator = remember { Animatable(selectedIndex.toFloat()) }
-        LaunchedEffect(selectedIndex) {
-            val spec = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-                GlassSprings.indicatorLead
-            }
-            indicator.animateTo(selectedIndex.toFloat(), spec)
-        }
-        Box(
-            modifier = Modifier
-                .offset {
-                    androidx.compose.ui.unit.IntOffset(
-                        x = (itemWidth * indicator.value).roundToPx(), y = 0,
-                    )
-                }
-                .width(itemWidth)
-                .fillMaxHeight()
-                .graphicsLayer {
-                    val stretch = (kotlin.math.abs(indicator.velocity) * 0.10f).coerceAtMost(0.22f)
-                    scaleX = 1f + stretch
-                    scaleY = 1f - stretch * 0.35f
-                }
-                .clip(shape)
-                .canonicalGlass(
-                    shape = shape,
-                    tint = GlassTint.Selected,
-                    sampling = GlassSampling.Full,
-                )
-        )
-        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-            items.forEachIndexed { index, (label, icon) ->
-                val selected = index == selectedIndex
-                val colors = MaterialTheme.colorScheme
-                val contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(shape)
-                        .clickable(
-                            interactionSource = remember(index) { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Tab,
-                        ) { onSelect(index) }
-                        .semantics { role = Role.Tab },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1f,
-                        animationSpec = GlassSprings.pop,
-                        label = "glassBottomBarIcon",
-                    )
-                    Icon(
-                        icon, contentDescription = label, tint = contentColor,
-                        modifier = Modifier.size(19.dp).graphicsLayer {
-                            scaleX = iconScale; scaleY = iconScale
-                        },
-                    )
-                    Text(
-                        label,
-                        color = contentColor,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1801,6 +2013,16 @@ fun GlassBottomBar(
  * itself or the page around it. The old BoxWithConstraints +
  * fraction-width fill + offset thumb re-laid-out on every frame, and
  * the track height animation (12 -> 18dp) pushed its neighbours.
+ *
+ * Accessibility (R17): the slider carries progress semantics with
+ * setProgress, so TalkBack / switch control can read and adjust it,
+ * and arrow keys work when focused. Callers pass [contentDescription]
+ * (the parameter's name) and a formatted [stateDescription] when the
+ * raw percent is not the useful reading (music seek passes the clock).
+ * [steps] snaps inside the slider, so the thumb and the value agree
+ * (R18); a cancelled drag never fires [onValueChangeFinished] (R24),
+ * and the thumb aligns to the parent's confirmed value the moment the
+ * finger lifts instead of holding a stale fraction (R23).
  */
 @Composable
 fun GlassSlider(
@@ -1809,7 +2031,47 @@ fun GlassSlider(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    steps: Int = 0,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    onValueChangeCancelled: () -> Unit = {},
+) = GlassSlider(
+    value = { value },
+    valueRange = valueRange,
+    onValueChange = onValueChange,
+    onValueChangeFinished = onValueChangeFinished,
+    modifier = modifier,
+    enabled = enabled,
+    steps = steps,
+    contentDescription = contentDescription,
+    stateDescription = stateDescription?.let { description -> { description } },
+    onValueChangeCancelled = onValueChangeCancelled,
+)
+
+/**
+ * The same slider with [value] as a snapshot reader (R25): playback
+ * progress ticks then redraw the fill and move the thumb in the draw and
+ * layer phases, instead of recomposing the slider — and its caller, which
+ * used to read the progress in composition to pass a Float — every tick.
+ * Semantics read at percent granularity, like [GlassProgressBar]; a
+ * caller whose reading is a clock passes [stateDescription] reading its
+ * own whole-second derived state.
+ */
+@Composable
+fun GlassSlider(
+    value: () -> Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    steps: Int = 0,
+    contentDescription: String? = null,
+    stateDescription: (() -> String)? = null,
+    onValueChangeCancelled: () -> Unit = {},
 ) {
+    val currentValue by rememberUpdatedState(value)
     var dragging by remember { mutableStateOf(false) }
     // Stage 9.4 (owner: 拖动进度条的时候，会乱跳): while the finger is
     // down the thumb follows this local drag fraction, never the
@@ -1818,11 +2080,7 @@ fun GlassSlider(
     // behind the finger and the thumb snapped back and forth between
     // the finger and the stale value. The external value still updates
     // live (the preview follows), it just cannot move the thumb until
-    // the drag ends and the value settles.
-    // Stage 9.5: "settles" is now literal — the drag fraction is kept
-    // after the finger lifts until the external value catches up to it
-    // (or a short timeout), instead of clearing at once and snapping
-    // the thumb back to the stale value for a frame or two.
+    // the drag ends.
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     // Stage 5.6: pointerInput below is keyed only by valueRange, so the
     // gesture lambdas captured the FIRST onValueChange — which closed
@@ -1832,25 +2090,31 @@ fun GlassSlider(
     // Always invoke the latest callbacks.
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+    val currentOnValueChangeCancelled by rememberUpdatedState(onValueChangeCancelled)
+    val currentEnabled by rememberUpdatedState(enabled)
     // Stage 9.4: the span was coerced to at least 1, so every range
     // narrower than 1 (顶部光泽 0..0.4, 置顶栏底色 0..0.85) put the
     // thumb at value/1 of the track while the finger mapped x/width
     // onto the real range — the thumb chased the finger at the wrong
     // ratio and jumped. Divide by the real span.
     val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
-    val externalFraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-    LaunchedEffect(dragFraction, externalFraction, dragging) {
-        val held = dragFraction
-        if (held != null && !dragging) {
-            if (kotlin.math.abs(externalFraction - held) < 0.01f) {
-                dragFraction = null
-            } else {
-                kotlinx.coroutines.delay(350)
-                if (!dragging) dragFraction = null
-            }
-        }
+    val externalFraction by remember(valueRange) {
+        derivedStateOf { ((currentValue() - valueRange.start) / span).coerceIn(0f, 1f) }
     }
-    val fractionState = rememberUpdatedState(dragFraction ?: externalFraction)
+    fun snappedFraction(fraction: Float): Float {
+        val f = fraction.coerceIn(0f, 1f)
+        if (steps <= 0) return f
+        val stepFraction = 1f / (steps + 1)
+        return ((f / stepFraction).roundToInt() * stepFraction).coerceIn(0f, 1f)
+    }
+    fun snappedValue(raw: Float): Float {
+        val clamped = raw.coerceIn(valueRange.start, valueRange.endInclusive)
+        if (steps <= 0) return clamped
+        val step = span / (steps + 1)
+        return (valueRange.start + ((clamped - valueRange.start) / step).roundToInt() * step)
+            .coerceIn(valueRange.start, valueRange.endInclusive)
+    }
+    val fractionState = remember { derivedStateOf { dragFraction ?: externalFraction } }
     val thumbSpec = remember {
         Snapshot.withoutReadObservation {
             spring<Float>(dampingRatio = GlassSprings.popDamping, stiffness = 500f)
@@ -1868,42 +2132,94 @@ fun GlassSlider(
     )
     var widthPx by remember { mutableFloatStateOf(0f) }
     val fillColor = MaterialTheme.colorScheme.primary
+    val fillBrush = remember(fillColor) {
+        Brush.horizontalGradient(
+            listOf(fillColor.copy(alpha = 0.85f), fillColor.copy(alpha = 0.95f)),
+        )
+    }
+    val percent by remember { derivedStateOf { (externalFraction * 100f).roundToInt() } }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(40.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+                this.stateDescription = stateDescription?.invoke() ?: "$percent%"
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = valueRange.start + percent / 100f * span,
+                    range = valueRange,
+                    steps = steps,
+                )
+                if (!enabled) disabled()
+                setProgress { target ->
+                    if (!currentEnabled) return@setProgress false
+                    currentOnValueChange(snappedValue(target))
+                    currentOnValueChangeFinished()
+                    true
+                }
+            }
+            .focusable(enabled = enabled)
+            .onKeyEvent { event ->
+                if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val delta = when (event.key) {
+                    Key.DirectionRight, Key.DirectionUp -> 1
+                    Key.DirectionLeft, Key.DirectionDown -> -1
+                    else -> return@onKeyEvent false
+                }
+                val step = if (steps > 0) span / (steps + 1) else span / 20f
+                currentOnValueChange(snappedValue(currentValue() + delta * step))
+                currentOnValueChangeFinished()
+                true
+            }
             .onSizeChanged { widthPx = it.width.toFloat() }
-            .pointerInput(valueRange) {
+            .pointerInput(valueRange, steps) {
                 fun update(x: Float) {
-                    val f = (x / size.width).coerceIn(0f, 1f)
+                    if (!currentEnabled) return
+                    val f = snappedFraction(x / size.width)
                     dragFraction = f
                     currentOnValueChange(valueRange.start + f * span)
                 }
                 detectTapGestures { offset ->
+                    if (!currentEnabled) return@detectTapGestures
                     update(offset.x)
                     currentOnValueChangeFinished()
+                    dragFraction = null
                 }
             }
-            .pointerInput(valueRange) {
+            .pointerInput(valueRange, steps) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
+                        if (!currentEnabled) return@detectHorizontalDragGestures
                         dragging = true
-                        val f = (offset.x / size.width).coerceIn(0f, 1f)
+                        val f = snappedFraction(offset.x / size.width)
                         dragFraction = f
                         currentOnValueChange(valueRange.start + f * span)
                     },
                     onDragEnd = {
+                        if (!dragging) return@detectHorizontalDragGestures
                         dragging = false
                         currentOnValueChangeFinished()
+                        // R23: align to the parent's confirmed value at
+                        // once; the old 350ms hold parked the thumb at
+                        // a value the parent had not accepted, then
+                        // jumped anyway.
+                        dragFraction = null
                     },
                     onDragCancel = {
+                        if (!dragging) return@detectHorizontalDragGestures
                         dragging = false
-                        currentOnValueChangeFinished()
+                        dragFraction = null
+                        // R24: a system-interrupted drag is not a
+                        // confirmation — music seek must not jump and
+                        // appearance values must not save half-way.
+                        currentOnValueChangeCancelled()
                     },
                 ) { change, _ ->
+                    if (!currentEnabled) return@detectHorizontalDragGestures
                     change.consume()
-                    val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                    val f = snappedFraction(change.position.x / size.width)
                     dragFraction = f
                     currentOnValueChange(valueRange.start + f * span)
                 }
@@ -1923,14 +2239,14 @@ fun GlassSlider(
                     drawContent()
                     val fraction = fractionState.value
                     if (fraction > 0f) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    fillColor.copy(alpha = 0.85f),
-                                    fillColor.copy(alpha = 0.95f),
-                                ),
-                            ),
-                            size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height),
+                        // R22: round the fill's leading end like the
+                        // capsule track; a square edge at low progress
+                        // read as a pasted-on block.
+                        val fillWidth = size.width * fraction
+                        drawRoundRect(
+                            brush = fillBrush,
+                            size = Size(fillWidth, size.height),
+                            cornerRadius = CornerRadius(minOf(fillWidth, size.height) / 2f),
                         )
                     }
                 },

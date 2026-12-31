@@ -23,15 +23,13 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialFilterChip as FilterChi
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialListItem as ListItem
-import androidx.compose.material3.ListItemDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSnackbarHost as SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
@@ -269,7 +267,6 @@ private fun TaggedRow(
         onClick = onClick,
         modifier = modifier.padding(horizontal = MaterialTheme.spacing.small),
         supportingContent = { Text(date, style = MaterialTheme.typography.bodyMedium.userContent) },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Text(
             item.preview.resolve(),

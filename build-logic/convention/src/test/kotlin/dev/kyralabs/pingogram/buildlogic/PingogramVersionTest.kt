@@ -44,7 +44,7 @@ class PingogramVersionTest {
 
     @Test
     fun `malformed versions are rejected`() {
-        listOf("1.2", "latest", "1.2.3.4").forEach { raw ->
+        listOf("1.2", "latest", "1.2.3.4.5").forEach { raw ->
             assertThrows<IllegalStateException>(raw) { PingogramVersion.parse(raw) }
         }
     }
@@ -54,6 +54,12 @@ class PingogramVersionTest {
         listOf("1.100.0", "1.0.100", "2000.0.0").forEach { raw ->
             assertThrows<IllegalArgumentException>(raw) { PingogramVersion.parse(raw) }
         }
+    }
+
+    @Test
+    fun `CI build component raises the code monotonically`() {
+        assertEquals(9_080_123, PingogramVersion.parse("9.8.0.123").versionCode())
+        assertEquals("9.8.0.123", PingogramVersion.parse("9.8.0.123").name)
     }
 
     @Test

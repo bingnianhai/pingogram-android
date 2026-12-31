@@ -16,7 +16,9 @@ import dev.kyralabs.pingogram.feature.chat.ui.AndroidChatLog
 import dev.kyralabs.pingogram.feature.chat.ui.ChatPlayback
 import javax.inject.Provider
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * The app has one player, so one voice message or song plays at a time in all of it: [ChatPlayback] on an
@@ -57,6 +59,10 @@ internal interface PlayerModule {
                 activeSlot = {
                     accounts.accounts.first().firstOrNull { it.isActive }?.slot ?: 0
                 },
+                activeSlots =
+                    accounts.accounts
+                        .map { all -> all.firstOrNull { it.isActive }?.slot ?: 0 }
+                        .distinctUntilChanged(),
             )
 
         @Provides

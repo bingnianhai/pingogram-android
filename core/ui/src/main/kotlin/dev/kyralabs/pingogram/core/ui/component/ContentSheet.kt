@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
+import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 
 /**
@@ -72,17 +73,28 @@ fun ContentSheet(
         // header. Wallpaper continuous; glass rows/cards carry
         // their own tint. The aurora-only veil stays for readability
         // over the default gradient.
-        alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri == null) 0.52f else 0f,
+        // R12: key off decode success, not the URI alone — a deleted
+        // or ungranted wallpaper leaves the aurora behind, and text
+        // needs its veil back.
+        alpha = when {
+            dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
+                !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed -> 0f
+            // UI-33: AMOLED pages are true black (surface), not a veil
+            // over aurora grey; a chosen wallpaper still shows through.
+            isAmoledBlack() -> 1f
+            else -> 0.52f
+        },
     ),
     // Stage 6.7 (owner: 暗色模式有黑印): with a global wallpaper the
     // surround must not paint — its corner squares showed through the
     // sheet's rounded top corners as grey quarter-discs at both status
     // bar corners, and its band greyed the title area. The wallpaper
     // itself is what shows around the sheet.
-    surround: Color = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) {
-        Color.Transparent
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.30f)
+    surround: Color = when {
+        dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
+            !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed -> Color.Transparent
+        isAmoledBlack() -> MaterialTheme.colorScheme.surface
+        else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.30f)
     },
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {

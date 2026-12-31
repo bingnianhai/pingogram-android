@@ -193,7 +193,7 @@ internal fun ChatListScreen(
     // (same screen, pushed destination) and every other page are
     // untouched either way. backgroundUri is snapshot state, so setting
     // or clearing the wallpaper recomposes this page at once.
-    val solidPage = state.kind == ChatListKind.Chats && GlassSettings.backgroundUri == null
+    val solidPage = GlassSettings.backgroundUri == null
     val pageSurface = MaterialTheme.colorScheme.surface
     val pageBackdrop = rememberGlassBackdrop()
     val inheritedBackdrop = LocalGlassBackdrop.current
@@ -367,7 +367,7 @@ private fun ChatListBody(
     val folderBar = remember { FolderBarSpace() }
     // Stage 8.8: solid only when no global wallpaper is set (see
     // ChatListScreen); with one, sheet/recording match the archive.
-    val solidPage = uiState.kind == ChatListKind.Chats && GlassSettings.backgroundUri == null
+    val solidPage = GlassSettings.backgroundUri == null
     val pageSurface = MaterialTheme.colorScheme.surface
     ContentSheet(
         innerPadding.withTop(0.dp),

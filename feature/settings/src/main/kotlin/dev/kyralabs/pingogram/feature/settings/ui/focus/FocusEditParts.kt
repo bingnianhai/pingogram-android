@@ -28,8 +28,6 @@ import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialToggleButton as ToggleButton
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -56,6 +54,7 @@ import dev.kyralabs.pingogram.core.ui.text.userContent
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.settings.R
 import dev.kyralabs.pingogram.feature.settings.ui.ChoiceRow
+import dev.kyralabs.pingogram.feature.settings.ui.GlassTimePickerDialog
 import dev.kyralabs.pingogram.feature.settings.ui.SettingsGroup
 import dev.kyralabs.pingogram.feature.settings.ui.SettingsRow
 import dev.kyralabs.pingogram.feature.settings.ui.SettingsSegment
@@ -394,7 +393,12 @@ internal fun FocusTimeDialog(
             initialMinute = minute % MINUTES_PER_HOUR,
             is24Hour = DateFormat.is24HourFormat(LocalContext.current),
         )
-    TimePickerDialog(
+    GlassTimePickerDialog(
+        title =
+            stringResource(
+                if (end == FocusTimeEnd.Start) R.string.settings_focus_from else R.string.settings_focus_to,
+            ),
+        state = state,
         onDismissRequest = { onEvent(FocusEditEvent.Pick(null)) },
         confirmButton = {
             TextButton(
@@ -407,16 +411,7 @@ internal fun FocusTimeDialog(
                 Text(stringResource(R.string.settings_dialog_dismiss))
             }
         },
-        title = {
-            Text(
-                stringResource(
-                    if (end == FocusTimeEnd.Start) R.string.settings_focus_from else R.string.settings_focus_to,
-                ),
-            )
-        },
-    ) {
-        TimePicker(state = state)
-    }
+    )
 }
 
 private val ScheduleModes = persistentListOf(true, false)

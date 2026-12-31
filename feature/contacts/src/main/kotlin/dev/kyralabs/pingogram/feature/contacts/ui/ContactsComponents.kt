@@ -126,7 +126,7 @@ internal fun DeleteContactDialog(
         },
         icon = { Icon(painter = painterResource(UiR.drawable.ic_delete), contentDescription = null) },
         title = { Text(stringResource(R.string.contacts_delete_title)) },
-        text = { Text(stringResource(R.string.contacts_delete_text, name.bidiIsolated()).bidiIsolated()) }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        text = { Text(stringResource(R.string.contacts_delete_text, name.bidiIsolated()).bidiIsolated()) })
 }
 
 @PingogramPreviews

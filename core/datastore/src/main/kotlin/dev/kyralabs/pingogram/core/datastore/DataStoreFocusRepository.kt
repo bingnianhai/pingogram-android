@@ -1,12 +1,10 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.result.DomainError
@@ -21,9 +19,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import java.time.DayOfWeek
 import java.util.Base64
 import javax.inject.Inject
@@ -41,18 +37,18 @@ class DataStoreFocusRepository
         @param:SettingsDataStore private val dataStore: DataStore<Preferences>,
     ) : FocusRepository {
         private val data: Flow<Preferences> =
-            dataStore.data.catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+            dataStore.data
 
         override val profiles: Flow<ImmutableList<FocusProfile>> =
-            data.map { profilesOf(it) }.distinctUntilChanged()
+            data.mapPreferences { profilesOf(it) }.distinctUntilChanged()
 
         override val manual: Flow<ManualFocus?> =
-            data.map { it[MANUAL]?.let(::decodeManual) }.distinctUntilChanged()
+            data.mapPreferences { it[MANUAL]?.let(::decodeManual) }.distinctUntilChanged()
 
-        override val lastUsedId: Flow<Long?> = data.map { it[LAST_USED] }.distinctUntilChanged()
+        override val lastUsedId: Flow<Long?> = data.mapPreferences { it[LAST_USED] }.distinctUntilChanged()
 
         override val showsInChatList: Flow<Boolean> =
-            data.map { it[SHOWS_IN_CHAT_LIST] ?: true }.distinctUntilChanged()
+            data.mapPreferences { it[SHOWS_IN_CHAT_LIST] ?: true }.distinctUntilChanged()
 
         override suspend fun saveProfile(profile: FocusProfile): Outcome<Long> =
             write { preferences ->
@@ -96,7 +92,8 @@ class DataStoreFocusRepository
                 dataStore.edit { result = change(it) }
                 @Suppress("UNCHECKED_CAST") // Set by the edit, which ran once it returned.
                 Outcome.Success(result as T)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Focus not saved: ${error.message}"))
             }
     }

@@ -8,8 +8,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -17,6 +18,7 @@ import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.glass.GlassIconButton
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.feature.chat.R
@@ -198,6 +201,7 @@ internal fun SaveEditButton(onSave: () -> Unit) {
  * messages go silently by default ([soundChoice], [onSendSound]), at a time where [canSchedule], and as a post
  * suggested to a channel where [onSuggestPost] is given.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SendOptionsMenu(
     expanded: Boolean,
@@ -209,19 +213,25 @@ internal fun SendOptionsMenu(
 ) {
     val sound = soundChoice()
     // A popup window cannot sample the backdrop: translucent tint + highlight fallback glass.
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier =
-            Modifier.chatGlass(
-                shape = RoundedCornerShape(16.dp),
-                tint = GlassTint.Menu,
-                sampling = GlassSampling.Fallback,
-            ),
-        containerColor = Color.Transparent,
-        shadowElevation = 0.dp,
-    ) {
+    DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
+        // Popup window: rows inside must not sample the activity recording.
+        CompositionLocalProvider(LocalGlassModalSurface provides true) {
+        DropdownMenuGroup(
+            shapes = MenuDefaults.groupShape(index = 0, count = 1),
+            modifier =
+                Modifier.chatGlass(
+                    shape = MenuDefaults.groupShape(index = 0, count = 1).shape,
+                    tint = GlassTint.Menu,
+                    sampling = GlassSampling.Fallback,
+                ),
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+        val itemCount = 1 + (if (canSchedule) 1 else 0) + (if (onSuggestPost != null) 1 else 0)
+        var itemIndex = 0
         DropdownMenuItem(
+            shape = MenuDefaults.itemShape(itemIndex++, itemCount).shape,
             text = { Text(stringResource(sound.label)) },
             onClick = {
                 onDismiss()
@@ -232,6 +242,7 @@ internal fun SendOptionsMenu(
         )
         if (canSchedule) {
             DropdownMenuItem(
+                shape = MenuDefaults.itemShape(itemIndex++, itemCount).shape,
                 text = { Text(stringResource(R.string.composer_schedule)) },
                 onClick = {
                     onDismiss()
@@ -243,6 +254,7 @@ internal fun SendOptionsMenu(
         }
         if (onSuggestPost != null) {
             DropdownMenuItem(
+                shape = MenuDefaults.itemShape(itemIndex++, itemCount).shape,
                 text = { Text(stringResource(R.string.composer_suggest_post)) },
                 onClick = {
                     onDismiss()
@@ -251,6 +263,8 @@ internal fun SendOptionsMenu(
                 leadingIcon = { Icon(painterResource(UiR.drawable.ic_campaign), null) },
                 colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
             )
+        }
+        }
         }
     }
 }

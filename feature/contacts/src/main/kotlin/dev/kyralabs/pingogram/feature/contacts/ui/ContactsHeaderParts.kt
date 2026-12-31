@@ -186,7 +186,7 @@ private fun GroupButton(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(MaterialTheme.sizes.inlineIcon),
             )
         }
         Text(

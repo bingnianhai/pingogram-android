@@ -86,6 +86,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
@@ -239,6 +241,15 @@ class MediaViewerViewModel internal constructor(
     private var commentsJob: Job? = null
     private var commentsForId: Long? = null
     private var commentsThread: MessageThread? = null
+
+    /** Bumped on every open/close/refresh; a stale refresh never overwrites a newer one. */
+    private var commentsGeneration = 0
+
+    /** Sends run one at a time, so reply counts cannot race each other. */
+    private val commentsSendMutex = Mutex()
+
+    /** Last forward sheet opened, for tap debouncing. */
+    private var lastForwardAtMillis = 0L
 
     /** The sides loading a page, and those whose last page failed; main thread only. */
     private val loadingEdges = mutableSetOf<Edge>()
@@ -541,8 +552,13 @@ class MediaViewerViewModel internal constructor(
             }
 
             MediaViewerEvent.Forward -> {
-                val current = viewer.value.loadedCurrentId?.takeIf(deletion::allowsForward)
-                current?.let { effectChannel.trySend(MediaViewerEffect.Forward(chatId, messageIdOf(it))) }
+                // Debounced: a double tap must not stack two forward sheets.
+                val now = System.currentTimeMillis()
+                if (now - lastForwardAtMillis >= FORWARD_DEBOUNCE_MILLIS) {
+                    lastForwardAtMillis = now
+                    val current = viewer.value.loadedCurrentId?.takeIf(deletion::allowsForward)
+                    current?.let { effectChannel.trySend(MediaViewerEffect.Forward(chatId, messageIdOf(it))) }
+                }
             }
 
             is MediaViewerEvent.StoragePermissionChecked -> {
@@ -632,7 +648,15 @@ class MediaViewerViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val realId = messageIdOf(message.id)
-                val emoji = if (chosen) HEART_EMOJI else availableHeartEmoji(realId) ?: return@launch
+                val emoji = if (chosen) {
+                    HEART_EMOJI
+                } else {
+                    availableHeartEmoji(realId) ?: run {
+                        // No heart offered here: say so instead of silently doing nothing.
+                        effectChannel.showError(DomainError.InputRejected, "user:media-heart")
+                        return@launch
+                    }
+                }
                 heartOverrides.update {
                     it.putting(message.id, HeartState((count + if (chosen) -1 else 1).coerceAtLeast(0), !chosen))
                 }
@@ -768,6 +792,7 @@ class MediaViewerViewModel internal constructor(
         if (!force && commentsForId == message.id && commentsState.value != MediaCommentsState.Closed) return
         commentsForId = message.id
         commentsThread = null
+        val generation = ++commentsGeneration
         val knownCount = replyCountOverrides.value[message.id] ?: message.interactionInfo?.replyCount
         commentsState.value = MediaCommentsState.Loading
         commentsJob?.cancel()
@@ -779,6 +804,7 @@ class MediaViewerViewModel internal constructor(
                     } ?: Outcome.Failure(DomainError.Network)
                 when (result) {
                     is Outcome.Success -> {
+                        if (generation != commentsGeneration) return@launch
                         commentsThread = result.value
                         refreshComments(
                             message.id,
@@ -789,7 +815,7 @@ class MediaViewerViewModel internal constructor(
 
                     is Outcome.Failure -> {
                         ErrorToastGuard.silent("comment-load", result.error)
-                        if (commentsForId == message.id) {
+                        if (generation == commentsGeneration && commentsForId == message.id) {
                             commentsState.value =
                                 if (result.error == DomainError.NotFound && knownCount == null) {
                                     MediaCommentsState.Unavailable
@@ -804,6 +830,7 @@ class MediaViewerViewModel internal constructor(
 
     /** The drawer closes, and its loading with it; turning the page closes it too. */
     private fun closeComments() {
+        commentsGeneration++
         commentsJob?.cancel()
         commentsJob = null
         commentsForId = null
@@ -826,24 +853,25 @@ class MediaViewerViewModel internal constructor(
         thread: MessageThread,
         expectedCount: Int,
     ) {
-        var messages = loadCommentMessages(itemId, thread) ?: return
+        val generation = ++commentsGeneration
+        var messages = loadCommentMessages(itemId, thread, expectedCount, generation) ?: return
         if (messages.isEmpty() && expectedCount > 0) {
-            messages = loadCommentMessages(itemId, thread) ?: return
+            messages = loadCommentMessages(itemId, thread, expectedCount, generation) ?: return
         }
-        if (commentsForId != itemId) return
+        if (generation != commentsGeneration || commentsForId != itemId) return
         if (messages.isEmpty() && expectedCount > 0) {
             commentsState.value = MediaCommentsState.Failed(DomainError.Network)
             return
         }
-        val comments = mapComments(messages.take(COMMENTS_PAGE).reversed())
-        if (commentsForId != itemId) return
+        val comments = mapComments(messages.take(COMMENTS_MAX).reversed())
+        if (generation != commentsGeneration || commentsForId != itemId) return
         // The title count follows what the thread actually holds.
         val count = maxOf(expectedCount, comments.size)
         if (count > 0 && replyCountOverrides.value[itemId] != count) {
             replyCountOverrides.update { it.putting(itemId, count) }
         }
         commentsState.value =
-            if (comments.isEmpty()) MediaCommentsState.Empty else MediaCommentsState.Loaded(comments)
+            if (comments.isEmpty()) MediaCommentsState.Empty() else MediaCommentsState.Loaded(comments)
     }
 
     /**
@@ -854,6 +882,8 @@ class MediaViewerViewModel internal constructor(
     private suspend fun loadCommentMessages(
         itemId: Long,
         thread: MessageThread,
+        expectedCount: Int = 0,
+        generation: Int = commentsGeneration,
     ): List<Message>? {
         val loaded =
             withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
@@ -861,10 +891,40 @@ class MediaViewerViewModel internal constructor(
             } ?: Outcome.Failure(DomainError.Network)
         if (loaded is Outcome.Failure) {
             ErrorToastGuard.silent("comment-load", loaded.error)
-            if (commentsForId == itemId) commentsState.value = MediaCommentsState.Failed(loaded.error)
+            if (generation == commentsGeneration && commentsForId == itemId) {
+                commentsState.value = MediaCommentsState.Failed(loaded.error)
+            }
             return null
         }
-        return messageRepository.history(thread.chatId, thread.topic).first().messages
+        // The history read itself is bounded too, and older pages are pulled (up to
+        // COMMENTS_MAX) instead of silently truncating every thread at one page.
+        var history = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
+            messageRepository.history(thread.chatId, thread.topic).first()
+        } ?: run {
+            if (generation == commentsGeneration && commentsForId == itemId) {
+                commentsState.value = MediaCommentsState.Failed(DomainError.Network)
+            }
+            return null
+        }
+        var pages = 0
+        while (!history.reachedStart && history.messages.size < minOf(expectedCount, COMMENTS_MAX) &&
+            pages < COMMENTS_MAX_PAGES
+        ) {
+            pages++
+            val older = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
+                messageRepository.loadOlder(thread.chatId, thread.topic)
+            } ?: break
+            if (older is Outcome.Failure) break
+            val next = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
+                messageRepository.history(thread.chatId, thread.topic).first()
+            } ?: break
+            if (next.messages.size <= history.messages.size) {
+                history = next
+                break
+            }
+            history = next
+        }
+        return history.messages
     }
 
     /** The drawer's items for [messages]: names and avatars looked up, text and picture from the content. */
@@ -914,24 +974,43 @@ class MediaViewerViewModel internal constructor(
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val sent =
-                messageRepository.sendText(
-                    thread.chatId,
-                    FormattedText(trimmed, persistentListOf()),
-                    SendOptions(topic = thread.topic),
-                )
-            when (sent) {
-                is Outcome.Failure -> {
-                    effectChannel.showError(sent.error, "user:comment-send")
-                }
+            // Serialized: concurrent sends cannot both read the same base count.
+            commentsSendMutex.withLock {
+                val sent =
+                    messageRepository.sendText(
+                        thread.chatId,
+                        FormattedText(trimmed, persistentListOf()),
+                        SendOptions(topic = thread.topic),
+                    )
+                when (sent) {
+                    is Outcome.Failure -> {
+                        effectChannel.showError(sent.error, "user:comment-send")
+                        // Hand the text back to the input instead of losing it.
+                        if (commentsForId == itemId) {
+                            commentsState.update { state ->
+                                when (state) {
+                                    is MediaCommentsState.Loaded -> state.copy(
+                                        failedDraft = trimmed,
+                                        draftKey = state.draftKey + 1,
+                                    )
+                                    is MediaCommentsState.Empty -> state.copy(
+                                        failedDraft = trimmed,
+                                        draftKey = state.draftKey + 1,
+                                    )
+                                    else -> state
+                                }
+                            }
+                        }
+                    }
 
-                is Outcome.Success -> {
-                    val base =
-                        replyCountOverrides.value[itemId]
-                            ?: currentMessage()?.takeIf { it.id == itemId }?.interactionInfo?.replyCount
-                            ?: 0
-                    replyCountOverrides.update { it.putting(itemId, base + 1) }
-                    if (commentsForId == itemId) refreshComments(itemId, thread, expectedCount = base + 1)
+                    is Outcome.Success -> {
+                        val base =
+                            replyCountOverrides.value[itemId]
+                                ?: currentMessage()?.takeIf { it.id == itemId }?.interactionInfo?.replyCount
+                                ?: 0
+                        replyCountOverrides.update { it.putting(itemId, base + 1) }
+                        if (commentsForId == itemId) refreshComments(itemId, thread, expectedCount = base + 1)
+                    }
                 }
             }
         }
@@ -1223,9 +1302,13 @@ class MediaViewerViewModel internal constructor(
         val message = window.messages[index]
         val media = message.content.toViewerMedia()
         val target = media?.playTarget(message.id, files, livePhotoHeld = heldLivePhoto == message.id)
+            ?.copy(chatId = chatId)
+        // Only the neighbourhood is mapped/scanned, however large the window grows.
+        val from = (index - FOCUS_WINDOW).coerceAtLeast(0)
+        val to = (index + FOCUS_WINDOW + 1).coerceAtMost(window.messages.size)
         downloads.focus(
-            window.messages.map { it.content.toViewerMedia()?.fileId ?: 0 },
-            index,
+            window.messages.subList(from, to).map { it.content.toViewerMedia()?.fileId ?: 0 },
+            index - from,
             files,
             streamed = (target?.source as? PlaySource.Stream)?.fileId,
             motion = (media as? ViewerMedia.Image)?.motion?.file?.id,
@@ -1270,6 +1353,17 @@ class MediaViewerViewModel internal constructor(
          * past it the drawer shows its error state.
          */
         const val COMMENTS_LOAD_TIMEOUT_MILLIS = 15_000L
+
+        /** Most comments the drawer pulls (older pages included) before stopping. */
+        const val COMMENTS_MAX = 200
+
+        /** Older history pages pulled at most while filling the drawer. */
+        const val COMMENTS_MAX_PAGES = 4
+
+        /** Neighbourhood mapped for downloads around the current item. */
+        const val FOCUS_WINDOW = 3
+
+        const val FORWARD_DEBOUNCE_MILLIS = 800L
 
         private const val STOP_TIMEOUT_MILLIS = 5_000L
     }

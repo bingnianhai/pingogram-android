@@ -101,7 +101,13 @@ private class InnerShadowNode(
 
         val shadow = shadow() ?: return
         if (shadow.alpha <= 0.01f) return
-        val layer = shadowLayer ?: return
+        // Lazy layer (glass M8): every glass button used to allocate an
+        // offscreen GraphicsLayer on attach even if never pressed.
+        // Create it on the first pressed draw instead.
+        val layer = shadowLayer ?: requireGraphicsContext().createGraphicsLayer().also {
+            it.compositingStrategy = CompositingStrategy.Offscreen
+            shadowLayer = it
+        }
 
         val radius = shadow.radius.toPx()
         val offsetX = shadow.offset.x.toPx()
@@ -144,9 +150,7 @@ private class InnerShadowNode(
     }
 
     override fun onAttach() {
-        shadowLayer = requireGraphicsContext().createGraphicsLayer().apply {
-            compositingStrategy = CompositingStrategy.Offscreen
-        }
+        // No layer here: see the lazy creation in draw().
     }
 
     override fun onDetach() {

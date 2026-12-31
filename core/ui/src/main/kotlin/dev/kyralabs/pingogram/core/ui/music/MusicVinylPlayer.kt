@@ -2,7 +2,6 @@ package dev.kyralabs.pingogram.core.ui.music
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -10,16 +9,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -28,11 +30,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,19 +45,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import dev.kyralabs.pingogram.core.domain.repository.MusicPlayMode
 import dev.kyralabs.pingogram.core.ui.R
+import dev.kyralabs.pingogram.core.ui.component.PingogramBottomSheet
+import dev.kyralabs.pingogram.core.ui.glass.GlassRowShape
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassSlider
 import dev.kyralabs.pingogram.core.ui.glass.GlassSettings
@@ -60,6 +71,8 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.image.TdlibFileImage
+import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
+import dev.kyralabs.pingogram.core.ui.theme.spacing
 
 /** One row of the player's queue or favourites list (stage 8.9). */
 data class MusicPlayerTrack(
@@ -105,25 +118,39 @@ fun MusicVinylPlayer(
 ) {
     var sheetOpen by remember { mutableIntStateOf(0) } // 0 closed, 1 queue, 2 favourites tab first
     Box(modifier.fillMaxSize()) {
-        if (GlassSettings.backgroundUri != null) {
-            Box(Modifier.fillMaxSize().blur(28.dp).glassAuroraBackground())
+        // Same aurora/wallpaper background as every other page (UI-02);
+        // the wallpaper blur is baked into the cached blurred bitmap
+        // instead of a resident full-screen blur layer (glass L4).
+        val hasWallpaper = GlassSettings.backgroundUri != null && !GlassSettings.customBackgroundFailed
+        Box(
+            Modifier.fillMaxSize().glassAuroraBackground(
+                extraBlurDp = if (hasWallpaper) 20f else 0f,
+            ),
+        )
+        if (hasWallpaper) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)))
-        } else {
+        } else if (isAmoledBlack()) {
+            // UI-33: AMOLED pages are true black, not aurora grey.
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
         }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // R26: the disc shrinks with the window instead of pushing the
+        // controls off a short or landscape screen. The chrome around it
+        // (top row, titles, seek bar, controls) needs about 300dp.
+        val discSize = minOf(300.dp, (maxHeight - 300.dp).coerceAtLeast(120.dp), (maxWidth - 48.dp).coerceAtLeast(120.dp))
         Column(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = MaterialTheme.spacing.windowMarginMedium),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GlassRoundButton(R.drawable.ic_keyboard_arrow_down, "收起播放器", onClose)
+                GlassRoundButton(R.drawable.ic_keyboard_arrow_down, stringResource(R.string.music_collapse_player), onClose)
                 Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.weight(1f))
-            VinylDisc(coverFileId, isPlaying, Modifier.align(Alignment.CenterHorizontally))
+            VinylDisc(coverFileId, isPlaying, discSize, Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Stage 9.5: both lines always occupy their height, so
@@ -131,14 +158,20 @@ fun MusicVinylPlayer(
                 // without cannot shove the seek bar and controls.
                 Column(Modifier.weight(1f)) {
                     Text(
-                        title.ifBlank { "音频" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        title.ifBlank { stringResource(R.string.music_audio) },
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         performer.ifBlank { " " },
+                        // R30: the blank placeholder keeps its height
+                        // but must not be a screen-reader stop.
+                        modifier = if (performer.isBlank()) {
+                            Modifier.clearAndSetSemantics {}
+                        } else {
+                            Modifier
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -147,19 +180,21 @@ fun MusicVinylPlayer(
                 }
                 GlassRoundButton(
                     if (isFavourite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
-                    if (isFavourite) "取消收藏" else "收藏",
+                    if (isFavourite) stringResource(R.string.music_unfavourite) else stringResource(R.string.music_favourite),
                     onToggleFavourite,
-                    tint = if (isFavourite) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
+                    tint = if (isFavourite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            SeekBar(progress, durationSeconds, onSeek)
+            key(title, performer, coverFileId, durationSeconds) {
+                SeekBar(progress, durationSeconds, onSeek)
+            }
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ModeButton(mode, onCycleMode)
-                GlassRoundButton(R.drawable.ic_skip_previous_filled, "上一首", onPrevious)
+                GlassRoundButton(R.drawable.ic_skip_previous_filled, stringResource(R.string.music_previous), onPrevious)
                 Box(
                     Modifier
                         .size(72.dp)
@@ -172,19 +207,22 @@ fun MusicVinylPlayer(
                         painterResource(
                             if (isPlaying) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
                         ),
-                        contentDescription = if (isPlaying) "暂停" else "播放",
+                        contentDescription = if (isPlaying) stringResource(R.string.music_pause) else stringResource(R.string.music_play),
                         modifier = Modifier.size(36.dp),
                     )
                 }
-                GlassRoundButton(R.drawable.ic_skip_next_filled, "下一首", onNext)
-                GlassRoundButton(R.drawable.ic_format_list_bulleted, "播放列表", { sheetOpen = 1 })
+                GlassRoundButton(R.drawable.ic_skip_next_filled, stringResource(R.string.music_next), onNext)
+                GlassRoundButton(R.drawable.ic_format_list_bulleted, stringResource(R.string.music_playlist), { sheetOpen = 1 })
             }
+        }
         }
     }
     if (sheetOpen != 0) {
-        ModalBottomSheet(
+        // The unified glass sheet (28dp, handle, modal marker) instead
+        // of a native flat ModalBottomSheet (glass H3, UI-02).
+        PingogramBottomSheet(
             onDismissRequest = { sheetOpen = 0 },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+            sheetState = rememberBottomSheetState(SheetValue.PartiallyExpanded),
         ) {
             QueueSheet(
                 queue = queue,
@@ -207,6 +245,7 @@ fun MusicVinylPlayer(
 private fun VinylDisc(
     coverFileId: Int?,
     isPlaying: Boolean,
+    discSize: androidx.compose.ui.unit.Dp = 300.dp,
     modifier: Modifier = Modifier,
 ) {
     // Stage 9.5: the angle accumulates only while playing and holds
@@ -227,7 +266,7 @@ private fun VinylDisc(
     }
     Box(
         modifier
-            .size(300.dp)
+            .size(discSize)
             .graphicsLayer { rotationZ = angle.value },
         contentAlignment = Alignment.Center,
     ) {
@@ -247,16 +286,28 @@ private fun VinylDisc(
                 center = Offset(size.width * 0.36f, size.height * 0.30f),
             )
         }
+        // UI-32: the centre label is canonical glass over the black
+        // disc (the disc itself stays black, registered as the vinyl
+        // exception), not a flat surfaceContainerHighest block.
         Box(
             Modifier
-                .size(150.dp)
+                .size(discSize / 2)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .canonicalGlass(CircleShape, GlassTint.Surface, GlassSampling.Fallback),
             contentAlignment = Alignment.Center,
         ) {
             if (coverFileId != null) {
+                val context = LocalPlatformContext.current
+                val coverPx = with(LocalDensity.current) { (discSize / 2).roundToPx().coerceAtLeast(1) }
                 AsyncImage(
-                    model = TdlibFileImage(coverFileId),
+                    // Decoded at the label's size, not the cover's own.
+                    model =
+                        remember(context, coverFileId, coverPx) {
+                            ImageRequest.Builder(context)
+                                .data(TdlibFileImage(coverFileId))
+                                .size(coverPx)
+                                .build()
+                        },
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
@@ -265,12 +316,17 @@ private fun VinylDisc(
                 Icon(
                     painterResource(R.drawable.ic_music_note),
                     contentDescription = null,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(discSize / 5),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface))
+        Box(
+            Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant),
+        )
     }
 }
 
@@ -281,30 +337,44 @@ private fun SeekBar(
     onSeek: (Float) -> Unit,
 ) {
     var dragging by remember { mutableFloatStateOf(-1f) }
-    val shown = if (dragging >= 0f) dragging else progress().coerceIn(0f, 1f)
+    // R25: progress is read only inside this whole-second derived state
+    // (the clocks) and the slider's draw/layer phases (its lambda
+    // value), never in composition — a playback tick no longer
+    // recomposes the seek bar. The caller keys this bar by track, so a
+    // drag fraction cannot carry into the next song.
+    val shownSeconds by remember(durationSeconds) {
+        derivedStateOf {
+            val fraction = if (dragging >= 0f) dragging else progress().coerceIn(0f, 1f)
+            (fraction * durationSeconds).toInt()
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         GlassSlider(
-            value = shown,
+            value = { if (dragging >= 0f) dragging else progress().coerceIn(0f, 1f) },
             valueRange = 0f..1f,
             onValueChange = { dragging = it },
             onValueChangeFinished = {
                 if (dragging >= 0f) onSeek(dragging)
                 dragging = -1f
             },
+            onValueChangeCancelled = { dragging = -1f },
+            contentDescription = stringResource(R.string.music_seek),
+            stateDescription = { formatClock(shownSeconds) + " / " + formatClock(durationSeconds) },
         )
-        // Stage 9.5: fixed-width clocks, so 9:59 -> 10:00 cannot
-        // shift the row while playing or scrubbing.
+        // Stage 9.5: minimum-width clocks, so 9:59 -> 10:00 cannot
+        // shift the row while playing or scrubbing; a minimum, not a
+        // fixed width, so a 100-minute track is not clipped (R26).
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                formatClock((shown * durationSeconds).toInt()),
-                modifier = Modifier.width(56.dp),
+                formatClock(shownSeconds),
+                modifier = Modifier.widthIn(min = 56.dp),
                 style = MaterialTheme.typography.labelMedium,
             )
             Text(
                 formatClock(durationSeconds),
-                modifier = Modifier.width(56.dp),
+                modifier = Modifier.widthIn(min = 56.dp),
                 style = MaterialTheme.typography.labelMedium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                textAlign = TextAlign.End,
             )
         }
     }
@@ -317,16 +387,17 @@ private fun ModeButton(
 ) {
     val label =
         when (mode) {
-            MusicPlayMode.SingleLoop -> "单首循环"
-            MusicPlayMode.ListLoop -> "列表循环"
-            MusicPlayMode.Shuffle -> "随机"
-            MusicPlayMode.Reverse -> "列表反转"
+            MusicPlayMode.SingleLoop -> stringResource(R.string.music_mode_single_loop)
+            MusicPlayMode.ListLoop -> stringResource(R.string.music_mode_list_loop)
+            MusicPlayMode.Shuffle -> stringResource(R.string.music_mode_shuffle)
+            MusicPlayMode.Reverse -> stringResource(R.string.music_mode_reverse)
         }
-    // Stage 9.5: fixed width — the label changes length per mode
-    // (随机 vs 单首循环) and used to shove the whole control row.
+    // Stage 9.5: a bounded width — the label changes length per mode
+    // (随机 vs 单首循环) and used to shove the whole control row; bounded,
+    // not fixed, so large fonts are not clipped inside 88dp (R26).
     Box(
         Modifier
-            .width(88.dp)
+            .widthIn(min = 72.dp, max = 112.dp)
             .height(44.dp)
             .clip(RoundedCornerShape(50))
             .canonicalGlass(RoundedCornerShape(50), GlassTint.Surface, GlassSampling.Half)
@@ -334,7 +405,7 @@ private fun ModeButton(
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -367,44 +438,108 @@ private fun QueueSheet(
     onRemoveFavourite: (Int) -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
+    // Clicks resolve their index by track key at click time: the queue
+    // can change under an open sheet (a song ends, a favourite is
+    // removed), and a captured index would then play the wrong track.
+    val currentQueue by rememberUpdatedState(queue)
+    val currentFavourites by rememberUpdatedState(favourites)
+    val currentOnPlayQueue by rememberUpdatedState(onPlayQueue)
+    val currentOnPlayFavourite by rememberUpdatedState(onPlayFavourite)
+    val currentOnRemoveFavourite by rememberUpdatedState(onRemoveFavourite)
     // Stage 9.5: fixed sheet height — switching 正在播放/音乐收藏 or
     // an empty list used to resize the sheet and jump the content.
-    Column(Modifier.fillMaxWidth().height(520.dp).padding(horizontal = 20.dp)) {
+    // R27: capped by the window, so a short landscape screen keeps the
+    // tabs reachable instead of a 520dp sheet taller than the display.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(minOf(520.dp, maxHeight))
+            .padding(horizontal = 20.dp),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            SheetTab("正在播放", tab == 0) { tab = 0 }
-            SheetTab("音乐收藏", tab == 1) { tab = 1 }
+            SheetTab(stringResource(R.string.music_now_playing), tab == 0) { tab = 0 }
+            SheetTab(stringResource(R.string.music_favourites), tab == 1) { tab = 1 }
         }
         Spacer(Modifier.height(8.dp))
         val tracks = if (tab == 0) queue else favourites
         if (tracks.isEmpty()) {
-            Text(
-                if (tab == 0) "队列里还没有歌曲" else "还没有收藏，点播放页的爱心收藏",
-                modifier = Modifier.padding(vertical = 24.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // UI-45/R27: a centred empty state filling the sheet, not
+            // grey text pinned to the top of a tall blank.
+            Column(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_music_note),
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(MaterialTheme.spacing.medium))
+                Text(
+                    if (tab == 0) {
+                        stringResource(R.string.music_queue_empty)
+                    } else {
+                        stringResource(R.string.music_favourites_empty)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 itemsIndexed(tracks, key = { _, track -> track.key }) { index, track ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = { if (tab == 0) onPlayQueue(index) else onPlayFavourite(index) },
-                                onLongClick = { if (tab == 1) onRemoveFavourite(index) },
+                            .padding(vertical = 4.dp)
+                            .clip(GlassRowShape)
+                            .canonicalGlass(
+                                shape = GlassRowShape,
+                                tint = if (track.isCurrent) GlassTint.Selected else GlassTint.Row,
+                                sampling = GlassSampling.Fallback,
                             )
-                            .padding(vertical = 12.dp),
+                            .combinedClickable(
+                                onClick = {
+                                    if (tab == 0) {
+                                        val at = currentQueue.indexOfFirst { it.key == track.key }
+                                        if (at >= 0) currentOnPlayQueue(at)
+                                    } else {
+                                        val at = currentFavourites.indexOfFirst { it.key == track.key }
+                                        if (at >= 0) currentOnPlayFavourite(at)
+                                    }
+                                },
+                                onLongClick = {
+                                    if (tab == 1) {
+                                        val at = currentFavourites.indexOfFirst { it.key == track.key }
+                                        if (at >= 0) currentOnRemoveFavourite(at)
+                                    }
+                                },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                track.title.ifBlank { "音频" },
+                                track.title.ifBlank { stringResource(R.string.music_audio) },
                                 color =
                                     if (track.isCurrent) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     },
-                                fontWeight = if (track.isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                // UI-20: a named style, emphasized for the
+                                // current track, not a Bold override whose
+                                // width jumps between rows.
+                                style =
+                                    if (track.isCurrent) {
+                                        MaterialTheme.typography.titleMediumEmphasized
+                                    } else {
+                                        MaterialTheme.typography.titleMedium
+                                    },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -425,6 +560,7 @@ private fun QueueSheet(
         }
         Spacer(Modifier.height(24.dp))
     }
+    }
 }
 
 @Composable
@@ -433,14 +569,30 @@ private fun SheetTab(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Text(
-        label,
-        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-        color =
-            if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .canonicalGlass(
+                shape = RoundedCornerShape(50),
+                tint = if (selected) GlassTint.Selected else GlassTint.Transparent,
+                sampling = GlassSampling.Fallback,
+            )
+            .clickable(onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            label,
+            style =
+                if (selected) {
+                    MaterialTheme.typography.titleMediumEmphasized
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+            color =
+                if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 private fun formatClock(seconds: Int): String {

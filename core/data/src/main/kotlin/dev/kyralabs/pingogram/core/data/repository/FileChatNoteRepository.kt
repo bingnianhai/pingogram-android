@@ -71,12 +71,16 @@ class FileChatNoteRepository internal constructor(
 
     /** Serializes reading, writing and deleting the file. */
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
         client.updateRouter(scope).onUpdates(setOf(TdApi.UpdateAuthorizationState::class)) { update ->
             val state = (update as TdApi.UpdateAuthorizationState).authorizationState
-            if (state is TdApi.AuthorizationStateLoggingOut) scope.launch { clear() }
+            if (state is TdApi.AuthorizationStateLoggingOut) {
+                val epoch = sessionClear.sessionEnded { all.value = persistentMapOf() }
+                scope.launch { clear(epoch) }
+            }
         }
     }
 
@@ -88,6 +92,7 @@ class FileChatNoteRepository internal constructor(
 
     override suspend fun set(note: ChatNote): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val kept = note.kept()
             val current = loadLocked()
             val next =
@@ -98,9 +103,9 @@ class FileChatNoteRepository internal constructor(
                     if (kept.chatId !in current && current.size >= MAX_NOTES) return@withLock full()
                     current + (kept.chatId to kept)
                 }.toImmutableMap()
-            all.value = next
             try {
                 write(next.values)
+                all.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Note not saved: ${error.message}"))
@@ -117,8 +122,9 @@ class FileChatNoteRepository internal constructor(
     private suspend fun loadLocked(): ImmutableMap<Long, ChatNote> =
         all.value ?: withContext(io) { read() }.also { all.value = it }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             all.value = persistentMapOf()
             withContext(io) { file?.delete() }
         }

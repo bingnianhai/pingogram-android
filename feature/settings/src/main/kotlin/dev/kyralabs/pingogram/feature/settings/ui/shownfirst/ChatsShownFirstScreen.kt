@@ -169,7 +169,7 @@ private fun ShownFirstItem(
         shapes = shapes,
         colors = settingsRowColors(),
         leadingContent = {
-            Avatar(photo = chat.photo, name = chat.title, id = chat.id, size = MaterialTheme.sizes.leadingIconContainer)
+            Avatar(photo = chat.photo, name = chat.title, id = chat.id, size = MaterialTheme.sizes.avatarSmall)
         },
         trailingContent = {
             TextButton(

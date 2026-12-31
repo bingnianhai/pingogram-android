@@ -93,6 +93,7 @@ internal fun ChatPermissionsScreen(
                         title = stringResource(R.string.chat_info_permissions_header),
                         items = state.switches,
                         onToggle = { key, on -> onEvent(ChatPermissionsEvent.Toggle(key, on)) },
+                        enabled = !state.isSaving,
                     )
                     state.slowModeDelay?.let { delay ->
                         SlowModeSegment(

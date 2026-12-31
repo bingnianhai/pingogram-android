@@ -43,6 +43,7 @@ object NotificationIntents {
             putExtra(EXTRA_CHAT_ID, chatId)
             messageId?.let { putExtra(EXTRA_MESSAGE_ID, it) }
             putExtra(EXTRA_ACCOUNT, slot)
+            putTrustToken(context, this)
             // Back from the chat leads to the chat list of the app's one activity, never to a second instance.
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -78,14 +79,23 @@ object NotificationIntents {
                     .apply { if (slot != 0) appendQueryParameter(ACCOUNT_PARAMETER, "$slot") }
                     .build()
             intent.putExtra(EXTRA_ACCOUNT, slot)
+            putTrustToken(context, intent)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             PendingIntent.getActivity(context, 0, intent, IMMUTABLE_FLAGS)
         }
 
-    /** Whether [intent] opens the locked chats ([openLockedChatsPendingIntent]), not replayed from the recent apps. */
-    fun opensLockedChats(intent: Intent?): Boolean =
+    /**
+     * Whether [intent] opens the locked chats ([openLockedChatsPendingIntent]), not replayed from the recent apps
+     * and carrying this app's trust token: the activity is exported, so any app could otherwise forge the intent
+     * (and [openChat]'s, switching account and marking a chat read).
+     */
+    fun opensLockedChats(
+        context: Context,
+        intent: Intent?,
+    ): Boolean =
         intent != null &&
+            hasTrustToken(context, intent) &&
             intent.action == Intent.ACTION_VIEW &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
             intent.data?.scheme == SCHEME &&
@@ -101,9 +111,13 @@ object NotificationIntents {
      * The chat that [intent] opens: one from [openChat], not replayed from the recent apps (Android then delivers the
      * intent that started the task again). Null for any other intent.
      */
-    fun chatIdOf(intent: Intent?): Long? {
+    fun chatIdOf(
+        context: Context,
+        intent: Intent?,
+    ): Long? {
         val opensChat =
             intent != null &&
+                hasTrustToken(context, intent) &&
                 intent.action == Intent.ACTION_VIEW &&
                 intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
                 intent.data?.scheme == SCHEME &&
@@ -112,9 +126,12 @@ object NotificationIntents {
     }
 
     /** The message [intent] opens its chat at ([openChat] with a message), or null. */
-    fun messageIdOf(intent: Intent?): Long? =
+    fun messageIdOf(
+        context: Context,
+        intent: Intent?,
+    ): Long? =
         intent
-            ?.takeIf { chatIdOf(it) != null }
+            ?.takeIf { chatIdOf(context, it) != null }
             ?.getLongExtra(EXTRA_MESSAGE_ID, NO_MESSAGE)
             ?.takeIf { it != NO_MESSAGE }
 
@@ -122,8 +139,47 @@ object NotificationIntents {
      * The account whose chat or locked chats [intent] opens ([chatIdOf], [opensLockedChats]): its slot, 0 for the
      * intents of versions before several accounts. Null for any other intent.
      */
-    fun accountOf(intent: Intent?): Int? =
-        intent?.takeIf { chatIdOf(it) != null || opensLockedChats(it) }?.getIntExtra(EXTRA_ACCOUNT, 0)
+    fun accountOf(
+        context: Context,
+        intent: Intent?,
+    ): Int? =
+        intent
+            ?.takeIf { chatIdOf(context, it) != null || opensLockedChats(context, it) }
+            ?.getIntExtra(EXTRA_ACCOUNT, 0)
+
+    /** Stamps [intent] as made by this app; verified by [hasTrustToken]. */
+    fun putTrustToken(
+        context: Context,
+        intent: Intent,
+    ) {
+        intent.putExtra(EXTRA_TRUST, trustToken(context))
+    }
+
+    /** Whether [intent] carries this app's trust token (see [putTrustToken]). */
+    fun hasTrustToken(
+        context: Context,
+        intent: Intent?,
+    ): Boolean {
+        val presented = intent?.getStringExtra(EXTRA_TRUST) ?: return false
+        return java.security.MessageDigest.isEqual(
+            presented.toByteArray(Charsets.UTF_8),
+            trustToken(context).toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    /**
+     * The per-install token only this app can read (private preferences), so
+     * a forged explicit intent from another app cannot open a chat, switch
+     * account or mark messages read. Persistent, so conversation shortcuts
+     * the system stored keep working across processes.
+     */
+    private fun trustToken(context: Context): String {
+        val prefs = context.getSharedPreferences(TRUST_PREFS, Context.MODE_PRIVATE)
+        prefs.getString(TRUST_KEY, null)?.let { return it }
+        val token = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString()
+        prefs.edit().putString(TRUST_KEY, token).commit()
+        return prefs.getString(TRUST_KEY, token) ?: token
+    }
 
     /**
      * The id of chat [chatId]'s conversation shortcut, which its notifications name too: `chat_<id>` for the first
@@ -161,6 +217,9 @@ object NotificationIntents {
     private const val EXTRA_CHAT_ID = "dev.kyralabs.pingogram.extra.CHAT_ID"
     private const val EXTRA_ACCOUNT = "dev.kyralabs.pingogram.extra.ACCOUNT"
     private const val EXTRA_MESSAGE_ID = "dev.kyralabs.pingogram.extra.MESSAGE_ID"
+    private const val EXTRA_TRUST = "dev.kyralabs.pingogram.extra.TRUST"
+    private const val TRUST_PREFS = "notification_intent_trust"
+    private const val TRUST_KEY = "token"
     private const val MESSAGE_PARAMETER = "message"
     private const val ACCOUNT_PARAMETER = "account"
     private const val SHORTCUT_PREFIX = "chat_"

@@ -50,7 +50,7 @@ private fun RichBlockView(
     when (block) {
         is RichBlock.TextBlock -> RichTextBlock(block, scope)
         is RichBlock.MathematicalExpression -> RichPreformatted(rememberPlain(block.expression), scope)
-        RichBlock.Divider -> HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RichBlock.Divider -> HorizontalDivider()
         is RichBlock.Anchor -> Unit
         is RichBlock.ListBlock -> RichList(block, scope)
         is RichBlock.BlockQuote -> RichQuote(scope, block.credit) { RichBlocks(block.blocks, scope) }

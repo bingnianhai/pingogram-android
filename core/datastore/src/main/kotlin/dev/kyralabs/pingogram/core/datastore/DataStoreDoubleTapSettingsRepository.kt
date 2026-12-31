@@ -1,11 +1,9 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
@@ -13,9 +11,7 @@ import dev.kyralabs.pingogram.core.domain.model.DoubleTapAction
 import dev.kyralabs.pingogram.core.domain.model.DoubleTapReactions
 import dev.kyralabs.pingogram.core.domain.repository.DoubleTapSettingsRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,8 +27,7 @@ class DataStoreDoubleTapSettingsRepository
     ) : DoubleTapSettingsRepository {
         override val doubleTap: Flow<DoubleTapReactions> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { preferences ->
+                .mapPreferences { preferences ->
                     val defaults = DoubleTapReactions()
                     DoubleTapReactions(
                         incoming = actionOf(preferences[INCOMING_ACTION], preferences[INCOMING]) ?: defaults.incoming,
@@ -49,7 +44,8 @@ class DataStoreDoubleTapSettingsRepository
                     it.remove(OUTGOING)
                 }
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
     }

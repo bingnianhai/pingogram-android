@@ -20,6 +20,8 @@ import dev.kyralabs.pingogram.core.domain.model.Chat
 import dev.kyralabs.pingogram.core.domain.model.KeywordAlert
 import dev.kyralabs.pingogram.core.domain.repository.AccountGraphs
 import dev.kyralabs.pingogram.core.domain.repository.AccountRepositories
+import dev.kyralabs.pingogram.core.domain.model.DeviceNotificationPreferences
+import dev.kyralabs.pingogram.core.domain.repository.DeviceNotificationPreferencesRepository
 import dev.kyralabs.pingogram.core.domain.repository.KeywordAlertsRepository
 import dev.kyralabs.pingogram.core.ui.text.bidiIsolated
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -85,6 +88,9 @@ class KeywordAlertNotifier
         private val accounts: Flow<List<KeywordAlertAccount>>,
         private val settings: KeywordAlertsRepository,
         private val iconOf: suspend (slot: Int, chat: Chat) -> IconCompat?,
+        /** This device's message-notification master switch; keyword alerts obey it too. */
+        private val devicePreferences: Flow<DeviceNotificationPreferences> =
+            flowOf(DeviceNotificationPreferences()),
         private val scope: CoroutineScope,
     ) {
         @Inject
@@ -92,6 +98,7 @@ class KeywordAlertNotifier
             @ApplicationContext context: Context,
             graphs: AccountGraphs,
             settings: KeywordAlertsRepository,
+            devicePreferences: DeviceNotificationPreferencesRepository,
             avatars: AvatarIcons,
             @ApplicationScope scope: CoroutineScope,
         ) : this(
@@ -102,6 +109,7 @@ class KeywordAlertNotifier
             iconOf = { slot, chat ->
                 avatars.icon(chat.photo.takeIf { slot == graphs.activeSlot.value }, chat.id, chat.title)
             },
+            devicePreferences = devicePreferences.preferences,
             scope = scope,
         )
 
@@ -128,6 +136,7 @@ class KeywordAlertNotifier
             val chatId = alert.hit.chatId
             val shows =
                 alert.isMuted &&
+                    devicePreferences.first().messageNotificationsEnabled &&
                     settings.settings.first().alertWhenMuted &&
                     chatId !in account.hiddenChatIds() &&
                     chatId !in account.openChatIds()

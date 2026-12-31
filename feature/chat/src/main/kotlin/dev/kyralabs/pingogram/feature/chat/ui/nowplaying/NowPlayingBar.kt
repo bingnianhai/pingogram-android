@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,6 +133,8 @@ private fun Titles(
         // song) cannot change the pill height and shove the chat.
         Text(
             text = pill.subtitle?.resolve() ?: " ",
+            // The blank placeholder keeps the height but is not a line to read out.
+            modifier = if (pill.subtitle == null) Modifier.clearAndSetSemantics { } else Modifier,
             color = colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

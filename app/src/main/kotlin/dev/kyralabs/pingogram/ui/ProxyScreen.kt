@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,7 +40,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,9 +56,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.kyralabs.pingogram.R
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassRowShape
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlassInteractive
 import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
+import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.ui.proxy.AppPickerOverlay
 import dev.kyralabs.pingogram.ui.proxy.ProxyEngine
@@ -56,7 +69,6 @@ import dev.kyralabs.pingogram.ui.proxy.ProxyLogOverlay
 import dev.kyralabs.pingogram.ui.proxy.ProxyMode
 import dev.kyralabs.pingogram.ui.proxy.ProxyNode
 import dev.kyralabs.pingogram.ui.proxy.ProxyViewModel
-import dev.kyralabs.pingogram.ui.proxy.label
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
 /**
@@ -101,12 +113,17 @@ internal fun ProxyScreen(
         phase == ProxyEngine.Phase.FAILED && it.isNotBlank()
     }
 
-    Box(modifier.fillMaxSize().glassAuroraBackground()) {
+    Box(
+        modifier.fillMaxSize().then(
+            // UI-33: AMOLED black pages are true black, not aurora.
+            if (isAmoledBlack()) Modifier.background(colors.surface) else Modifier.glassAuroraBackground(),
+        ),
+    ) {
         LazyColumn(
-            Modifier.fillMaxSize().statusBarsPadding(),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
             contentPadding = PaddingValues(
                 start = spacing.large, end = spacing.large,
-                top = spacing.extraLarge, bottom = 120.dp,
+                top = spacing.extraLarge, bottom = 88.dp, // clears the floating bar
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.small),
         ) {
@@ -125,14 +142,14 @@ internal fun ProxyScreen(
                 ) {
                     ProxyGlassBadge(
                         text = when (phase) {
-                            ProxyEngine.Phase.CONNECTED -> "代理运行中"
-                            ProxyEngine.Phase.CONNECTING -> "代理连接中"
-                            ProxyEngine.Phase.FAILED -> "代理连接失败"
+                            ProxyEngine.Phase.CONNECTED -> stringResource(R.string.proxy_running)
+                            ProxyEngine.Phase.CONNECTING -> stringResource(R.string.proxy_connecting_badge)
+                            ProxyEngine.Phase.FAILED -> stringResource(R.string.proxy_failed_badge)
                             ProxyEngine.Phase.DISCONNECTED ->
                                 if (state.coreAvailable) {
-                                    "sing-box 核心就绪"
+                                    stringResource(R.string.proxy_core_ready)
                                 } else {
-                                    "核心未包含在此构建"
+                                    stringResource(R.string.proxy_core_missing)
                                 }
                         },
                         selected = phase == ProxyEngine.Phase.CONNECTED,
@@ -154,9 +171,9 @@ internal fun ProxyScreen(
                     phase = phase,
                     connectedNodeName = state.engineState?.nodeName,
                     selectedNodeName = state.selectedName,
-                    latencyMs = (state.engineState?.nodeName ?: state.selectedName)
+                    latencyMs = (state.engineState?.nodeKey ?: state.selectedKey)
                         ?.let { state.latencies[it] },
-                    modeLabel = state.mode.label(),
+                    modeLabel = stringResource(state.mode.labelRes()),
                     hasSelection = state.selectedNode != null,
                 ) {
                     when (phase) {
@@ -181,6 +198,7 @@ internal fun ProxyScreen(
                 // Mode: three glass segments in one glass pill.
                 Row(
                     Modifier.fillMaxWidth()
+                        .selectableGroup()
                         .canonicalGlass(
                             shape = RoundedCornerShape(50),
                             tint = GlassTint.Surface,
@@ -202,14 +220,15 @@ internal fun ProxyScreen(
                                     },
                                     sampling = GlassSampling.Half,
                                 )
-                                .clickable {
+                                .selectable(selected = selected, role = Role.RadioButton) {
                                     launchVpnConsent(viewModel.setMode(mode))
                                 }
-                                .padding(vertical = spacing.small),
+                                .semantics { this.selected = selected }
+                                .heightIn(min = 48.dp).padding(vertical = spacing.small),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                mode.label(),
+                                stringResource(mode.labelRes()),
                                 style = if (selected) {
                                     MaterialTheme.typography.labelLargeEmphasized
                                 } else {
@@ -224,10 +243,9 @@ internal fun ProxyScreen(
                 Spacer(Modifier.height(spacing.small))
                 Text(
                     when (state.mode) {
-                        ProxyMode.APP_ONLY -> "只代理本应用的 Telegram 流量，不开系统 VPN。"
-                        ProxyMode.GLOBAL -> "全部应用都走代理，Telegram 同样经所选节点。"
-                        ProxyMode.CUSTOM ->
-                            "只有勾选的应用走代理；勾选「本应用」时 Telegram 也走节点。"
+                        ProxyMode.APP_ONLY -> stringResource(R.string.proxy_mode_app_only_desc)
+ProxyMode.GLOBAL -> stringResource(R.string.proxy_mode_global_desc)
+ProxyMode.CUSTOM -> stringResource(R.string.proxy_mode_custom_desc)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
@@ -236,33 +254,42 @@ internal fun ProxyScreen(
                 // Stage 7.5: auto-restore is an explicit opt-in, default
                 // off. Without it the core/VPN never start by themselves
                 // and never fight an external proxy app for the VPN slot.
+                val autoRestoreState = stringResource(
+                    if (state.autoRestore) R.string.proxy_state_on else R.string.proxy_state_off,
+                )
                 Row(
                     Modifier.fillMaxWidth()
                         .canonicalGlassInteractive(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = GlassRowShape,
                             tint = GlassTint.Surface,
                             sampling = GlassSampling.Half,
                         )
-                        .clickable { viewModel.setAutoRestore(!state.autoRestore) }
+                        .toggleable(
+                            value = state.autoRestore,
+                            role = Role.Switch,
+                        ) { viewModel.setAutoRestore(it) }
+                        .semantics {
+stateDescription = autoRestoreState
+                        }
                         .padding(horizontal = spacing.large, vertical = spacing.medium),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "启动时自动恢复连接",
+                            stringResource(R.string.proxy_auto_restore),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface,
                         )
                         Text(
-                            "关（默认）：不点「连接」核心与 VPN 都不自启，不与外部代理抢通道。",
+                            stringResource(R.string.proxy_auto_restore_desc),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.size(spacing.medium))
                     ProxyGlassBadge(
-                        text = if (state.autoRestore) "开" else "关",
+                        text = stringResource(if (state.autoRestore) R.string.proxy_on else R.string.proxy_off),
                         selected = state.autoRestore,
                     )
                 }
@@ -271,7 +298,7 @@ internal fun ProxyScreen(
                     Row(
                         Modifier.fillMaxWidth()
                             .canonicalGlassInteractive(
-                                shape = RoundedCornerShape(28.dp),
+                                shape = GlassRowShape,
                                 tint = GlassTint.Surface,
                                 sampling = GlassSampling.Half,
                             )
@@ -281,25 +308,40 @@ internal fun ProxyScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "已选 ${state.customApps.size} 个应用",
+                            stringResource(R.string.proxy_selected_apps, state.customApps.size),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface,
                         )
-                        Text(
-                            "选择应用 ›",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.primary,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.proxy_choose_apps),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primary,
+                            )
+                            Icon(
+                                painter = painterResource(UiR.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(MaterialTheme.sizes.inlineIcon),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(spacing.large))
             }
             item {
                 // Subscription input: glass field, no Material TextField chrome.
+                val subscriptionHint = stringResource(
+                    if (state.nodes.isEmpty()) {
+                        R.string.proxy_subscription_hint
+                    } else {
+                        R.string.proxy_subscription_saved_hint
+                    },
+                )
                 Box(
                     Modifier.fillMaxWidth()
                         .canonicalGlass(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = GlassRowShape,
                             tint = GlassTint.Surface,
                             sampling = GlassSampling.Half,
                         )
@@ -307,7 +349,7 @@ internal fun ProxyScreen(
                 ) {
                     if (state.url.isEmpty()) {
                         Text(
-                            "粘贴机场订阅链接",
+                            subscriptionHint,
                             style = MaterialTheme.typography.bodyLarge,
                             color = colors.onSurfaceVariant,
                         )
@@ -315,7 +357,9 @@ internal fun ProxyScreen(
                     BasicTextField(
                         value = state.url,
                         onValueChange = viewModel::onUrlChange,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            contentDescription = subscriptionHint
+                        },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                         cursorBrush = SolidColor(colors.primary),
                         singleLine = true,
@@ -327,19 +371,19 @@ internal fun ProxyScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.small),
                 ) {
                     ProxyGlassPillButton(
-                        text = if (state.importing) "导入中…" else "导入订阅",
+                        text = stringResource(if (state.importing) R.string.proxy_importing else R.string.proxy_import),
                         selected = true,
                     ) { viewModel.importSubscription() }
                     ProxyGlassPillButton(
                         text = if (state.testing) {
-                            "测速中 ${state.testedCount}/${state.testTotal}"
+                            stringResource(R.string.proxy_testing, state.testedCount, state.testTotal)
                         } else {
-                            "一键测速"
+                            stringResource(R.string.proxy_test_latency)
                         },
                         selected = false,
                     ) { viewModel.testLatencies() }
                     if (state.nodes.isNotEmpty()) {
-                        ProxyGlassPillButton(text = "清除", selected = false) {
+                        ProxyGlassPillButton(text = stringResource(R.string.proxy_clear), selected = false) {
                             viewModel.clearSubscription()
                         }
                     }
@@ -354,7 +398,7 @@ internal fun ProxyScreen(
                 Row(
                     Modifier.fillMaxWidth()
                         .canonicalGlassInteractive(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = GlassRowShape,
                             tint = GlassTint.Surface,
                             sampling = GlassSampling.Half,
                         )
@@ -364,26 +408,34 @@ internal fun ProxyScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "代理日志",
+                        stringResource(R.string.proxy_log),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.onSurface,
                     )
-                    Text(
-                        "查看 / 导出 ›",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.primary,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.proxy_view_export),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.primary,
+                        )
+                        Icon(
+                            painter = painterResource(UiR.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(MaterialTheme.sizes.inlineIcon),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(spacing.medium))
             }
-            items(state.nodes, key = { it.name + it.protocol + it.server + it.port }) { node ->
+                items(state.nodes, key = { it.identityKey }) { node ->
                 NodeRow(
                     node = node,
-                    selected = node.name == state.selectedName,
+                    selected = node.identityKey == state.selectedKey,
                     connected = phase == ProxyEngine.Phase.CONNECTED &&
-                        node.name == state.engineState?.nodeName,
-                    latency = state.latencies[node.name],
-                    latencyTested = state.latencies.containsKey(node.name),
+                        node.identityKey == state.engineState?.nodeKey,
+                    latency = state.latencies[node.identityKey],
+                    latencyTested = state.latencies.containsKey(node.identityKey),
                 ) { launchVpnConsent(viewModel.selectNode(node)) }
             }
             if (state.nodes.isEmpty()) {
@@ -391,7 +443,7 @@ internal fun ProxyScreen(
                     Box(
                         Modifier.fillMaxWidth()
                             .canonicalGlass(
-                                shape = RoundedCornerShape(28.dp),
+                                shape = GlassRowShape,
                                 tint = GlassTint.Surface,
                                 sampling = GlassSampling.Half,
                             )
@@ -406,14 +458,13 @@ internal fun ProxyScreen(
                             )
                             Spacer(Modifier.height(spacing.medium))
                             Text(
-                                "导入订阅后在这里选节点",
+                                stringResource(R.string.proxy_empty_title),
                                 style = MaterialTheme.typography.titleLargeEmphasized,
                                 color = colors.onSurface,
                             )
                             Spacer(Modifier.height(spacing.small))
                             Text(
-                                "内置 sing-box（源自 NekoBox）。导入后会自动测速并按延迟排序，" +
-                                    "点节点只是选中，点上方「连接」才真正连接。订阅链接加密保存在本机。",
+stringResource(R.string.proxy_empty_body),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.onSurfaceVariant,
                             )
@@ -475,25 +526,25 @@ private fun ConnectButton(
     val nodeName = connectedNodeName ?: selectedNodeName
     val mainText = when (phase) {
         ProxyEngine.Phase.CONNECTED -> buildString {
-            append("已连接")
+            append(stringResource(R.string.proxy_connected))
             nodeName?.let { append(" · $it") }
             latencyMs?.let { append(" · ${it}ms") }
         }
-        ProxyEngine.Phase.CONNECTING -> "连接中…"
-        ProxyEngine.Phase.FAILED -> "连接失败，点击重试"
-        ProxyEngine.Phase.DISCONNECTED -> "连接"
+        ProxyEngine.Phase.CONNECTING -> stringResource(R.string.proxy_connecting)
+        ProxyEngine.Phase.FAILED -> stringResource(R.string.proxy_connect_failed_retry)
+        ProxyEngine.Phase.DISCONNECTED -> stringResource(R.string.proxy_connect)
     }
     val subText = when (phase) {
-        ProxyEngine.Phase.CONNECTED -> "$modeLabel · 点击断开"
+        ProxyEngine.Phase.CONNECTED -> stringResource(R.string.proxy_tap_disconnect, modeLabel)
         ProxyEngine.Phase.CONNECTING ->
-            listOfNotNull(nodeName, "${modeLabel}模式", "点击取消").joinToString(" · ")
+            listOfNotNull(nodeName, stringResource(R.string.proxy_mode_suffix, modeLabel), stringResource(R.string.proxy_tap_cancel)).joinToString(" · ")
         ProxyEngine.Phase.FAILED ->
-            listOfNotNull(nodeName, "${modeLabel}模式").joinToString(" · ")
+            listOfNotNull(nodeName, stringResource(R.string.proxy_mode_suffix, modeLabel)).joinToString(" · ")
         ProxyEngine.Phase.DISCONNECTED ->
             if (hasSelection) {
-                listOfNotNull(nodeName, "${modeLabel}模式").joinToString(" · ")
+                listOfNotNull(nodeName, stringResource(R.string.proxy_mode_suffix, modeLabel)).joinToString(" · ")
             } else {
-                "请先导入订阅并选择节点"
+                stringResource(R.string.proxy_pick_node_first)
             }
     }
     Box(
@@ -545,7 +596,7 @@ private fun NodeRow(
     Row(
         Modifier.fillMaxWidth()
             .canonicalGlassInteractive(
-                shape = RoundedCornerShape(28.dp),
+                shape = GlassRowShape,
                 tint = if (selected) GlassTint.Selected else GlassTint.Surface,
                 sampling = GlassSampling.Half,
             )
@@ -577,9 +628,9 @@ private fun NodeRow(
         ProxyGlassBadge(text = protocolBadge(node.protocol), selected = selected)
         ProxyGlassBadge(
             text = when {
-                !latencyTested -> "未测"
+                !latencyTested -> stringResource(R.string.proxy_untested)
                 latency != null -> "${latency}ms"
-                else -> "超时"
+                else -> stringResource(R.string.proxy_timeout)
             },
             selected = latency != null,
         )
@@ -593,7 +644,12 @@ private fun NodeRow(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✓", style = MaterialTheme.typography.labelLarge, color = colors.onPrimary)
+                Icon(
+                    painter = painterResource(UiR.drawable.ic_check),
+                    contentDescription = null,
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(MaterialTheme.sizes.inlineIcon),
+                )
             }
         }
     }
@@ -618,6 +674,7 @@ internal fun ProxyGlassPillButton(text: String, selected: Boolean, onClick: () -
                 sampling = GlassSampling.Half,
             )
             .clickable(onClick = onClick)
+            .heightIn(min = 44.dp)
             .padding(horizontal = spacing.large, vertical = spacing.small),
         contentAlignment = Alignment.Center,
     ) {
@@ -641,4 +698,11 @@ internal fun ProxyGlassBadge(text: String, selected: Boolean) {
     ) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
     }
+}
+
+/** The mode's display name as a string resource (logs keep their own text). */
+private fun ProxyMode.labelRes(): Int = when (this) {
+    ProxyMode.APP_ONLY -> R.string.proxy_mode_app_only
+    ProxyMode.GLOBAL -> R.string.proxy_mode_global
+    ProxyMode.CUSTOM -> R.string.proxy_mode_custom
 }

@@ -54,7 +54,7 @@ class UnifiedPushWakeWorker
             const val KEY_SLOT = "slot"
 
             /** The id of [getForegroundInfo]'s notification, apart from the conversations' tagged ones. */
-            const val FOREGROUND_ID = 2
+            const val FOREGROUND_ID = 7103
         }
     }
 

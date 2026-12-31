@@ -72,12 +72,19 @@ class FileMiniAppConsentRepository internal constructor(
 
     /** Serializes reading, writing and deleting the file. */
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
         client.updateRouter(scope).onUpdates(setOf(TdApi.UpdateAuthorizationState::class)) { update ->
             val state = (update as TdApi.UpdateAuthorizationState).authorizationState
-            if (state is TdApi.AuthorizationStateLoggingOut) scope.launch { clear() }
+            if (state is TdApi.AuthorizationStateLoggingOut) {
+                val epoch = sessionClear.sessionEnded {
+                    bots = emptyList()
+                    locations = emptyMap()
+                }
+                scope.launch { clear(epoch) }
+            }
         }
     }
 
@@ -85,9 +92,10 @@ class FileMiniAppConsentRepository internal constructor(
 
     override suspend fun confirm(botUserId: Long): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val next = (loadLocked() - botUserId + botUserId).takeLast(MAX_BOTS)
-            bots = next
             saved("Mini App consent") { write(file, FORMAT, next.map(Long::toString)) }
+                .also { if (it is Outcome.Success) bots = next }
         }
 
     override suspend fun locationAccess(botUserId: Long): Boolean? = mutex.withLock { loadLocationsLocked()[botUserId] }
@@ -97,10 +105,11 @@ class FileMiniAppConsentRepository internal constructor(
         allowed: Boolean,
     ): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val next = (loadLocationsLocked() - botUserId + (botUserId to allowed)).entries.toList().takeLast(MAX_BOTS)
-            locations = next.associate { it.toPair() }
             val lines = next.map { (bot, isAllowed) -> "$bot ${if (isAllowed) ALLOWED else REFUSED}" }
             saved("Mini App location answer") { write(locationFile, LOCATION_FORMAT, lines) }
+                .also { if (it is Outcome.Success) locations = next.associate { entry -> entry.toPair() } }
         }
 
     /** The bots agreed to, read from the file the first time; with [mutex] held. */
@@ -110,8 +119,9 @@ class FileMiniAppConsentRepository internal constructor(
     private suspend fun loadLocationsLocked(): Map<Long, Boolean> =
         locations ?: withContext(io) { decodeLocations(read(locationFile)) }.also { locations = it }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             bots = emptyList()
             locations = emptyMap()
             withContext(io) {

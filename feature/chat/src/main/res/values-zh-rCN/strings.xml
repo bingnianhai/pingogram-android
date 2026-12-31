@@ -1499,4 +1499,8 @@
     <string name="video_note_permission_settings">打开设置</string>
     <string name="video_note_recording_failed">无法录制。其他应用可能正在使用相机或麦克风。</string>
     <string name="video_note_flip_failed">无法切换相机</string>
+    <string name="music_notice_cannot_play">这首歌无法播放</string>
+    <string name="music_notice_favourite_gone">这首收藏的来源已删除，无法播放</string>
+    <string name="music_notice_playback_failed">播放失败，请重试</string>
+    <string name="local_identity_save_failed">本地编辑保存失败，已恢复原样</string>
 </resources>

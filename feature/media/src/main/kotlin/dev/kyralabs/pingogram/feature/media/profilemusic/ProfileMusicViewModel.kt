@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.kyralabs.pingogram.core.common.ApplicationScope
+import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
+import dev.kyralabs.pingogram.core.common.result.onFailure
 import dev.kyralabs.pingogram.core.domain.repository.DeviceAccountsRepository
 import dev.kyralabs.pingogram.core.domain.repository.MusicFavourite
 import dev.kyralabs.pingogram.core.domain.repository.MusicLibraryRepository
@@ -19,7 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -49,31 +51,46 @@ class ProfileMusicViewModel
         private val playback = MusicPlayback(player, state, viewModelScope)
         private val editing =
             MusicEditing(MusicSources(music, songs), state, playback::forget, viewModelScope, appScope) {
-                userId?.let { load(it, isOwn = true) }
+                userId?.let { load(it, isOwn = true, generation = ++loadGeneration) }
             }
 
         /** How far the shown song has played, 0–1. */
         val progress: State<Float> get() = playback.progress
 
         private var userId: Long? = null
-    private var activeSlot = 0
+        private var activeSlot = -1
+        private var favouritesJob: Job? = null
+        private var loadGeneration = 0
+        private var favouritePending = false
 
-    init {
-        viewModelScope.launch {
-            launch {
-                library.playMode.collect { mode ->
-                    playback.mode = mode
-                    state.updateContent { it.copy(mode = mode) }
+        init {
+            viewModelScope.launch {
+                launch {
+                    library.playMode.collect { mode ->
+                        playback.mode = mode
+                        state.updateContent { it.copy(mode = mode) }
+                    }
                 }
-            }
-            activeSlot = accounts.accounts.first().firstOrNull { it.isActive }?.slot ?: 0
-            library.favourites(activeSlot).collect { favourites ->
-                state.updateContent {
-                    it.copy(favourites = favourites.toImmutableList())
+                // Follow account switches: favourites belong to the active slot,
+                // and the previous account's list must not linger or be deleted from.
+                accounts.accounts.collect { list ->
+                    val slot = list.firstOrNull { it.isActive }?.slot ?: 0
+                    if (slot == activeSlot) return@collect
+                    activeSlot = slot
+                    favouritesJob?.cancel()
+                    state.updateContent { it.copy(favourites = persistentListOf()) }
+                    favouritesJob = launch {
+                        library.favourites(slot).collect { favourites ->
+                            if (slot == activeSlot) {
+                                state.updateContent {
+                                    it.copy(favourites = favourites.toImmutableList())
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-    }
 
         /** Reads user [userId]'s songs, once per user; [isOwn] for the user's own profile. */
         fun start(
@@ -82,7 +99,8 @@ class ProfileMusicViewModel
         ) {
             if (this.userId == userId) return
             this.userId = userId
-            viewModelScope.launch { load(userId, isOwn) }
+            val generation = ++loadGeneration
+            viewModelScope.launch { load(userId, isOwn, generation) }
         }
 
         fun onEvent(event: ProfileMusicEvent) {
@@ -130,19 +148,42 @@ class ProfileMusicViewModel
     }
 
     private fun toggleFavourite() {
+        if (favouritePending) return
         val favourite = currentFavourite() ?: return
-        viewModelScope.launch { library.toggleFavourite(activeSlot, favourite) }
+        favouritePending = true
+        viewModelScope.launch {
+            try {
+                library.toggleFavourite(activeSlot, favourite)
+                    .onFailure { error -> state.updateContent { it.copy(message = error) } }
+            } finally {
+                favouritePending = false
+            }
+        }
     }
 
     private fun playFavourite(index: Int) {
         val favourite = state.content()?.favourites?.getOrNull(index) ?: return
         val trackIndex = state.content()?.tracks?.indexOfFirst { it.fileId == favourite.fileId } ?: -1
-        if (trackIndex >= 0) playback.play(trackIndex)
+        if (trackIndex >= 0) {
+            playback.play(trackIndex)
+        } else {
+            // Not in this profile's list any more: say so instead of doing nothing.
+            state.updateContent { it.copy(message = DomainError.NotFound) }
+        }
     }
 
     private fun removeFavourite(index: Int) {
+        if (favouritePending) return
         val favourite = state.content()?.favourites?.getOrNull(index) ?: return
-        viewModelScope.launch { library.removeFavourite(activeSlot, favourite.chatId, favourite.messageId) }
+        favouritePending = true
+        viewModelScope.launch {
+            try {
+                library.removeFavourite(activeSlot, favourite.chatId, favourite.messageId)
+                    .onFailure { error -> state.updateContent { it.copy(message = error) } }
+            } finally {
+                favouritePending = false
+            }
+        }
     }
 
     fun onStop() = playback.pause()
@@ -152,8 +193,11 @@ class ProfileMusicViewModel
         private suspend fun load(
             userId: Long,
             isOwn: Boolean,
+            generation: Int = loadGeneration,
         ) {
             val found = music.tracks(userId, 0, MusicLimits.PAGE_SIZE)
+            // A slower load for the previous user never overwrites this one.
+            if (generation != loadGeneration || this.userId != userId) return
             val previous = state.content()
             state.value =
                 when {

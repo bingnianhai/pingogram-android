@@ -43,7 +43,7 @@ internal fun MiniAppPopupDialog(
                     TextButton(onClick = { onClosed(button.id) }, colors = colors) { Text(label(button)) }
                 }
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        })
 }
 
 @Composable
@@ -69,7 +69,7 @@ internal fun MiniAppCloseDialog(
         title = { Text(stringResource(R.string.miniapp_close_title, title)) },
         text = { Text(stringResource(R.string.miniapp_close_body)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.miniapp_close_confirm)) } },
-        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.miniapp_close_keep)) } }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.miniapp_close_keep)) } })
 }
 
 /**
@@ -110,7 +110,7 @@ internal fun MiniAppQuestionDialog(
         title = { Text(stringResource(texts.title, botName)) },
         text = { Text(stringResource(texts.body, botName)) },
         confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(texts.confirm)) } },
-        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(texts.refuse)) } }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(texts.refuse)) } })
 }
 
 /** The question's strings: its [title] and [body] name the bot; then its buttons. */

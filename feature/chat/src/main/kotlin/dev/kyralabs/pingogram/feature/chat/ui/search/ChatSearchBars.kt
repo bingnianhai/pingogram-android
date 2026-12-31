@@ -81,7 +81,7 @@ internal fun ChatSearchTopBar(
     Box(
         modifier =
             modifier.chatGlass(
-                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
                 tint = GlassTint.Panel,
             ),
     ) {

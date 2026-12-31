@@ -304,7 +304,7 @@ internal val MessageAction.icon: Int
             MessageAction.Summarize, MessageAction.ShowFullText -> UiR.drawable.ic_summarize
             MessageAction.Forward -> UiR.drawable.ic_forward
             MessageAction.ShowFileName -> UiR.drawable.ic_description
-            MessageAction.EditLocalIdentity -> UiR.drawable.ic_edit
+            MessageAction.EditLocalIdentity -> UiR.drawable.ic_contacts
             MessageAction.Bookmark -> R.drawable.ic_bookmark
             MessageAction.Edit -> UiR.drawable.ic_edit
             MessageAction.Pin, MessageAction.PinForSelf -> UiR.drawable.ic_push_pin
@@ -314,7 +314,7 @@ internal val MessageAction.icon: Int
             MessageAction.PollStatistics -> UiR.drawable.ic_bar_chart
             MessageAction.StickerSet -> UiR.drawable.ic_mood
             MessageAction.SaveToDownloads -> UiR.drawable.ic_download
-            MessageAction.SaveToGallery -> UiR.drawable.ic_photo_library_filled
+            MessageAction.SaveToGallery -> UiR.drawable.ic_image
             MessageAction.Select -> UiR.drawable.ic_check_circle
             MessageAction.Report -> UiR.drawable.ic_error
             MessageAction.Delete -> UiR.drawable.ic_delete
