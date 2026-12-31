@@ -258,7 +258,8 @@ internal fun MediaCommentsDrawer(
                     if (state is MediaCommentsState.Empty) {
                         state.failedDraft to state.draftKey
                     } else {
-                        state.failedDraft to state.draftKey
+                        val loaded = state as MediaCommentsState.Loaded
+                        loaded.failedDraft to loaded.draftKey
                     }
                 CommentInput(
                     restoredDraft = draft.first,
