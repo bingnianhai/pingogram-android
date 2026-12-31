@@ -16,6 +16,7 @@ import dev.kyralabs.pingogram.core.domain.repository.LocalIdentityRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.net.URLDecoder
 import java.net.URLEncoder
 import javax.inject.Inject
