@@ -100,7 +100,7 @@ class TdlibChatRepository
             // Audit core medium 20: folder flows of deleted folders must not accumulate
             // forever. Evicting a flow object is safe: its collectors keep it, and the
             // next ask for that list makes a fresh one.
-            if (lists.size >= MAX_CACHED_LISTS && list !in lists) {
+            if (lists.size >= MAX_CACHED_LISTS && !lists.containsKey(list)) {
                 lists.keys.filterIsInstance<ChatListType.Folder>().take(lists.size - MAX_CACHED_LISTS + 1)
                     .forEach { lists.remove(it) }
             }
@@ -190,7 +190,7 @@ class TdlibChatRepository
             store.state.map { it.mainChatListPosition }.distinctUntilChanged()
 
         override fun unreadChatCount(list: ChatListType): Flow<UnreadChatCount> {
-            if (unreadChatCounts.size >= MAX_CACHED_LISTS && list !in unreadChatCounts) {
+            if (unreadChatCounts.size >= MAX_CACHED_LISTS && !unreadChatCounts.containsKey(list)) {
                 unreadChatCounts.keys.filterIsInstance<ChatListType.Folder>()
                     .take(unreadChatCounts.size - MAX_CACHED_LISTS + 1)
                     .forEach { unreadChatCounts.remove(it) }

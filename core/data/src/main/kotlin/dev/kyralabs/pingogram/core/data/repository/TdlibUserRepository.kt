@@ -176,6 +176,23 @@ private data class UserCache(
 
 private const val MY_ID_OPTION = "my_id"
 
+/** Cap on memoized shown (override-applied) users; cleared wholesale past it. */
+private const val MAX_SHOWN_USERS = 512
+
+/**
+ * Whether two user maps hold the very same entries (same keys, identical [User] instances):
+ * the de-duplication the users/profiles flows use, so an emission that only rebuilt the map
+ * around unchanged users does not wake every consumer (audit 2026-12-31 R35).
+ */
+private fun ImmutableMap<Long, User>.sameEntriesAs(other: ImmutableMap<Long, User>): Boolean {
+    if (this === other) return true
+    if (size != other.size) return false
+    for ((id, user) in this) {
+        if (other[id] !== user) return false
+    }
+    return true
+}
+
 /** The updates its store's reducer handles. */
 private val USER_UPDATES: Set<KClass<out TdApi.Update>> =
     setOf(

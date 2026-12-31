@@ -27,9 +27,15 @@ class TdlibAccountFreezeRepository
     ) : AccountFreezeRepository,
         TdlibUpdateCache {
         private val store =
-            UpdateStore(client, scope, FREEZE_UPDATES, Announced(null)) { state, update ->
-                if (update is TdApi.UpdateFreezeState) Announced(update.toFreeze()) else state
-            }
+            UpdateStore(
+                client,
+                scope,
+                FREEZE_UPDATES,
+                Announced(null),
+                reduce = { state, update ->
+                    if (update is TdApi.UpdateFreezeState) Announced(update.toFreeze()) else state
+                },
+            )
 
         override val freeze: StateFlow<AccountFreeze?> =
             store.state

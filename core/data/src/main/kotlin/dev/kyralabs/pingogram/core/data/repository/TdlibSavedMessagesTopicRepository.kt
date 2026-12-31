@@ -42,13 +42,14 @@ class TdlibSavedMessagesTopicRepository
                 scope,
                 SAVED_TOPIC_UPDATES,
                 persistentMapOf(),
-            ) { topics, update ->
-                if (update is TdApi.UpdateSavedMessagesTopic) {
-                    topics.putting(update.topic.id, update.topic.toSavedMessagesTopic())
-                } else {
-                    topics
-                }
-            }
+                reduce = { topics, update ->
+                    if (update is TdApi.UpdateSavedMessagesTopic) {
+                        topics.putting(update.topic.id, update.topic.toSavedMessagesTopic())
+                    } else {
+                        topics
+                    }
+                },
+            )
 
         override val topics: Flow<ImmutableList<SavedMessagesTopic>> =
             store.state
