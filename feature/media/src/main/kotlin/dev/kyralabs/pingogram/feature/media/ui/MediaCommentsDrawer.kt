@@ -254,11 +254,12 @@ internal fun MediaCommentsDrawer(
             // and Loading have no thread to send into; showing it there ate
             // the typed text silently.
             if (state is MediaCommentsState.Empty || state is MediaCommentsState.Loaded) {
-                val draft = when (state) {
-                    is MediaCommentsState.Empty -> state.failedDraft to state.draftKey
-                    is MediaCommentsState.Loaded -> state.failedDraft to state.draftKey
-                    else -> null to 0
-                }
+                val draft =
+                    if (state is MediaCommentsState.Empty) {
+                        state.failedDraft to state.draftKey
+                    } else {
+                        state.failedDraft to state.draftKey
+                    }
                 CommentInput(
                     restoredDraft = draft.first,
                     draftKey = draft.second,
