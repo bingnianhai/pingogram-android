@@ -239,7 +239,7 @@ private fun AppRow(
     val spacing = MaterialTheme.spacing
     // Icons load off the composition thread (package-manager IPC + bitmap
     // decode per row used to jank scrolling) and cache with a hard cap.
-    val icon by produceState<ImageBitmap?>(
+    val iconState by produceState<ImageBitmap?>(
         initialValue = iconCache[app.packageName],
         app.packageName,
     ) {
@@ -252,6 +252,7 @@ private fun AppRow(
             value = loaded
         }
     }
+    val icon = iconState
     val checkedDescription = stringResource(
         if (checked) R.string.proxy_checked else R.string.proxy_unchecked,
     )
