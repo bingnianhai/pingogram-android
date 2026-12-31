@@ -271,7 +271,7 @@ class DefaultTdlibClient internal constructor(
                     trace.begin(TdlibStartTrace.OPEN)
                 }
                 // The session this was for closed meanwhile; its successor asks again.
-                if (session.value !== session) return
+                if (this@DefaultTdlibClient.session.value !== session) return
                 val result = session.send(parameters)
                 if (result !is TdResult.Failure) return
                 val error = result.error
