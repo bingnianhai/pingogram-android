@@ -148,9 +148,9 @@ internal class ProxyViewModel
                                 engineState.phase == ProxyEngine.Phase.CONNECTING)
                         current.copy(
                             engineState = engineState,
-                            selectedName = if (syncSelection) runningNode?.name else current.selectedName,
+                            selectedName = if (syncSelection) runningNode.name else current.selectedName,
                             selectedKey = if (syncSelection) {
-                                runningNode?.identityKey
+                                runningNode.identityKey
                             } else {
                                 current.selectedKey
                             },
