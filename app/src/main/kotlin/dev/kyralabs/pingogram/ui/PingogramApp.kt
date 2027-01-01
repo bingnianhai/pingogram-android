@@ -3,15 +3,20 @@ package dev.kyralabs.pingogram.ui
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationItemColors
 import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
@@ -33,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -66,9 +72,11 @@ import dev.kyralabs.pingogram.core.ui.component.LocalWebViewUpdateLauncher
 import dev.kyralabs.pingogram.core.ui.component.NavigationBarVisibility
 import dev.kyralabs.pingogram.core.ui.component.TabReselection
 import dev.kyralabs.pingogram.core.ui.glass.GlassBackdropBackground
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassShaderWarmup
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassBackdrop
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.glass.glassBackdropSource
 import dev.kyralabs.pingogram.core.ui.glass.rememberGlassBackdrop
 import dev.kyralabs.pingogram.core.ui.navigation.OverlayHost
@@ -234,6 +242,20 @@ fun PingogramApp(
     SharedTransitionLayout(modifier) {
         ProvideSharedTransitionScope(this) {
             OverlayHost(overlays) {
+                // Liquid glass, dual backdrop (stage 2.1, AiYuPlayer architecture;
+                // owner: copy the floating bar's source and position relationship).
+                // The bar refracts the recorded navigation content from outside it.
+                // In-page glass refracts the recorded background layer below from
+                // outside that recording. Stage 10.2: that background is the
+                // user's wallpaper with nothing over it, or a plain surface
+                // without one (GlassBackdropBackground, core/ui) — and it is
+                // the shell's outermost layer, so the wide rail stands on the
+                // same wallpaper/plain as the pages, not on a flat slab.
+                val contentBackdrop = rememberGlassBackdrop()
+                val backgroundBackdrop = rememberGlassBackdrop()
+                Box(Modifier.fillMaxSize()) {
+                    GlassBackdropBackground(backgroundBackdrop, Modifier.fillMaxSize())
+                    CompositionLocalProvider(LocalGlassBackdrop provides backgroundBackdrop) {
                 NavigationSuiteScaffold(
                     navigationItems = {
                         PingogramNavigationItems(navController, adaptiveType, tabReselection, accountMenu)
@@ -245,35 +267,42 @@ fun PingogramApp(
                             RailPrimaryActions(adaptiveType, currentTab, newChatOpen, openNewChat, openNewContact)
                         }
                     },
-                    // The window paints the theme's background behind the pages (MainActivity), so the scaffold
-                    // adds no full-screen layer of the same color (docs/PERFORMANCE.md, "Overdraw").
+                    // The wallpaper/plain layer behind the scaffold is the
+                    // scene (above), so neither the scaffold nor the rail
+                    // paints a flat container over it (stage 10.2): the rail
+                    // is transparent glass chrome, its selected item a
+                    // canonicalGlass indicator (PingogramNavigationItems).
                     containerColor = Color.Transparent,
+                    navigationSuiteColors =
+                        NavigationSuiteDefaults.colors(
+                            shortNavigationBarContainerColor = Color.Transparent,
+                            shortNavigationBarContentColor = MaterialTheme.colorScheme.onSurface,
+                            wideNavigationRailColors =
+                                WideNavigationRailDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    modalContainerColor = Color.Transparent,
+                                    modalContentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            navigationBarContainerColor = Color.Transparent,
+                            navigationBarContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationRailContainerColor = Color.Transparent,
+                            navigationRailContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationDrawerContainerColor = Color.Transparent,
+                            navigationDrawerContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        // Liquid glass, dual backdrop (stage 2.1, AiYuPlayer architecture;
-                        // owner: copy the floating bar's source and position relationship).
-                        // The bar refracts the recorded navigation content from outside it.
-                        // In-page glass refracts the recorded background layer below from
-                        // outside that recording — it used to sample the content backdrop
-                        // from inside its own recording layer, where drawBackdrop does not
-                        // paint, and stage 2's grey guaranteed surface read as plastic.
-                        val contentBackdrop = rememberGlassBackdrop()
-                        val backgroundBackdrop = rememberGlassBackdrop()
-                        GlassBackdropBackground(backgroundBackdrop, Modifier.fillMaxSize(), visible = false)
                         // Stage 3.5: compile the AGSL lens programs during
                         // idle so the first chat tap does not pay for it.
                         GlassShaderWarmup(Modifier.align(Alignment.BottomStart))
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                // Stage 4.3 order fix: the recording layer is the
-                                // OUTER modifier and the aurora inside it (the
-                                // glassContentSource order, stage 4.2b). Aurora
-                                // first painted it outside the content recording,
-                                // so the bar refracted sheet + rows over an empty
-                                // background and read white over empty areas; now
-                                // it refracts aurora + sheet + rows, the visible
-                                // scene. Stage 3.2 perf: recording the whole nav content
+                                // Stage 10.2: no gradient layer inside the
+                                // recording either; the visible scene behind
+                                // the pages is the shell's wallpaper/plain
+                                // layer (above). Stage 3.2 perf: recording the whole nav content
                                 // full-screen every frame only feeds the floating
                                 // bar; in a chat (bar hidden) it was pure cost.
                                 // Stage 4.0: keep recording through a page
@@ -288,8 +317,7 @@ fun PingogramApp(
                                     } else {
                                         Modifier
                                     }
-                                )
-                                .glassAuroraBackground(),
+                                ),
                         ) {
                             CompositionLocalProvider(
                                 // Stage 2.1: in-page glass (header buttons, folder bar, cards)
@@ -375,6 +403,8 @@ fun PingogramApp(
                             shareToOpen = shareToOpen,
                             onShareOpened = onShareOpened,
                         )
+                    }
+                }
                     }
                 }
             }
@@ -508,6 +538,7 @@ private fun PingogramNavigationItems(
 ) {
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentDestination = currentEntry?.destination
+    val colors = MaterialTheme.colorScheme
     TopLevelDestination.entries.forEach { destination ->
         val selected = currentDestination.isInHierarchy(destination)
         // Not wrapped, which would change the rail's layout: the trigger goes on the item, the menu into its icon.
@@ -519,15 +550,50 @@ private fun PingogramNavigationItems(
                 navController.selectTab(destination, currentDestination.topLevelDestination(), tabReselection)
             },
             icon = {
-                Icon(
-                    painter = painterResource(if (selected) destination.selectedIcon else destination.unselectedIcon),
-                    // The label below names the item for accessibility services.
-                    contentDescription = null,
-                )
+                // Stage 10.2: the rail's selected indicator is the bar's
+                // glass (canonicalGlass, Selected tint, Half sampling of
+                // the wallpaper/plain backdrop), not Material's flat
+                // secondaryContainer pill — that pill is transparent in
+                // the item colors below. The disc is composed at the same
+                // size selected or not, so items never shift.
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .then(
+                            if (selected) {
+                                Modifier.canonicalGlass(
+                                    shape = CircleShape,
+                                    tint = GlassTint.Selected,
+                                    sampling = GlassSampling.Half,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(if (selected) destination.selectedIcon else destination.unselectedIcon),
+                        // The label below names the item for accessibility services.
+                        contentDescription = null,
+                    )
+                }
                 if (menu != null) AccountMenuPopup(menu, menuExpanded, accountMenu.onSwitch, accountMenu.onAdd)
             },
             label = { Text(stringResource(destination.label)) },
             navigationSuiteType = navigationSuiteType,
+            colors =
+                NavigationItemColors(
+                    selectedIconColor = colors.onSecondaryContainer,
+                    selectedTextColorTopIconPosition = colors.onSurface,
+                    selectedTextColorStartIconPosition = colors.onSurface,
+                    // The glass disc above is the indicator; no flat pill.
+                    selectedIndicatorColor = Color.Transparent,
+                    unselectedIconColor = colors.onSurfaceVariant,
+                    unselectedTextColor = colors.onSurfaceVariant,
+                    disabledIconColor = colors.onSurfaceVariant,
+                    disabledTextColor = colors.onSurfaceVariant,
+                ),
             modifier =
                 if (menu != null) {
                     Modifier.accountMenuTrigger(

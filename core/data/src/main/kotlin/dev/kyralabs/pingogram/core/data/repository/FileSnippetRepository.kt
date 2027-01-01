@@ -18,7 +18,6 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -30,7 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -66,10 +64,14 @@ class FileSnippetRepository internal constructor(
     /** The snippets in the user's order; null until read. */
     private val store = MutableStateFlow<List<Snippet>?>(null)
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
-        client.updateRouter(scope).onSessionEnd { scope.launch { clear() } }
+        client.updateRouter(scope).onSessionEnd {
+            val epoch = sessionClear.sessionEnded { store.value = emptyList() }
+            scope.launch { clear(epoch) }
+        }
     }
 
     override val snippets: Flow<ImmutableList<Snippet>> =
@@ -119,18 +121,20 @@ class FileSnippetRepository internal constructor(
     /** Applies [transform], which answers null for a change the rules refuse, and writes the result. */
     private suspend fun change(transform: (List<Snippet>) -> List<Snippet>?): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val next = transform(loaded()) ?: return Outcome.Failure(DomainError.Unknown(code = 0, message = REFUSED))
-            store.value = next
             try {
                 file?.let { target -> withContext(io) { writeSnippets(target, next) } }
+                store.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Snippets not saved: ${error.message}"))
             }
         }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             store.value = emptyList()
             withContext(io) { file?.delete() }
         }

@@ -92,6 +92,7 @@ class TdlibKeywordHitRepository internal constructor(
 
     private val hits = MutableStateFlow<List<KeywordHit>?>(null)
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
     private val newAlerts = MutableSharedFlow<KeywordAlert>(extraBufferCapacity = ALERT_BUFFER)
 
     /** The settings and their matcher, read once and kept up to date while the account runs. */
@@ -108,7 +109,10 @@ class TdlibKeywordHitRepository internal constructor(
             // Nearly every message matches no word: told here, without a coroutine for each.
             if (mayMatch(message)) scope.launch { consider(message) }
         }
-        router.onSessionEnd { scope.launch { clear() } }
+        router.onSessionEnd {
+            val epoch = sessionClear.sessionEnded { hits.value = emptyList() }
+            scope.launch { clear(epoch) }
+        }
     }
 
     override val recent: Flow<ImmutableList<KeywordHit>> =
@@ -158,19 +162,22 @@ class TdlibKeywordHitRepository internal constructor(
 
     private suspend fun change(transform: (List<KeywordHit>) -> List<KeywordHit>) {
         mutex.withLock {
+            sessionClear.changeStarted()
             val current = hits.value ?: withContext(io) { readHits(file) }
             val next = transform(current).filter { it.isRecent() }.sortedBy { it.date }.takeLast(MAX_HITS)
-            hits.value = next
             try {
                 file?.let { target -> withContext(io) { writeHits(target, next) } }
+                hits.value = next
             } catch (_: IOException) {
-                // Kept in memory for this run; the next change writes the file again.
+                // Memory keeps what the file holds; the next change writes again.
+                hits.value = current
             }
         }
     }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             hits.value = emptyList()
             withContext(io) { file?.delete() }
         }

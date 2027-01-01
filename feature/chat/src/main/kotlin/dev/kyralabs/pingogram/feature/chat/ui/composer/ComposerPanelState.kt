@@ -282,7 +282,7 @@ internal fun PanelArea(
         }
     // The surface only under an open panel: closed, the place is the navigation bar's, where the messages and the
     // wallpaper run under the composer to the window's edge.
-    val surface = if (shown) Modifier.canonicalGlass(shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), tint = GlassTint.Panel, sampling = GlassSampling.Half) else Modifier
+    val surface = if (shown) Modifier.canonicalGlass(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), tint = GlassTint.Panel, sampling = GlassSampling.Half) else Modifier
     Box(
         Modifier
             .fillMaxWidth()

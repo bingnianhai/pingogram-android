@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.domain.model.FormattedText
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.CallButtonMenu
@@ -144,7 +143,7 @@ internal fun ActionPill(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(50), // floating pill tier
         tint =
             if (primary) GlassTint.Primary else GlassTint.Selected,
         contentColor =

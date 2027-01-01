@@ -109,7 +109,7 @@ private fun CallAction(
     CallButtonMenu(userId = userId, calls = calls) { onClick, modifier ->
         ChatGlassIconButton(onClick = onClick, modifier = modifier) {
             Icon(
-                painter = painterResource(UiR.drawable.ic_call_filled),
+                painter = painterResource(UiR.drawable.ic_call),
                 contentDescription = stringResource(R.string.chat_call),
             )
         }

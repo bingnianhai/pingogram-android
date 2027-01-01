@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemShapes
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
@@ -67,6 +68,7 @@ internal fun DeleteDraftsItem(
         onClick = onClick,
         enabled = !isDeleting,
         colors = destructiveItemColors(),
+        glassTint = GlassTint.Error,
     )
 }
 

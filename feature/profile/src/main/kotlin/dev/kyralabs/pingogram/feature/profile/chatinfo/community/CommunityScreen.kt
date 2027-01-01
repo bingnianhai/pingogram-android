@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -26,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +55,7 @@ import dev.kyralabs.pingogram.core.ui.component.animateItem
 import dev.kyralabs.pingogram.core.ui.component.plusBottom
 import dev.kyralabs.pingogram.core.ui.component.rememberItemMotion
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialFilledTonalIconButton as FilledTonalIconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
@@ -295,6 +296,8 @@ private fun CommunityOptions(
                 listOf(CommunityEvent.Delete).takeIf { header.canDelete },
             )
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            // Separate popup window (glass H3): inner glass must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             groups.forEachIndexed { groupIndex, group ->
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = groupIndex, count = groups.size), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = groupIndex, count = groups.size).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                     group.forEachIndexed { index, event ->
@@ -315,6 +318,7 @@ private fun CommunityOptions(
                         )
                     }
                 }
+            }
             }
         }
     }

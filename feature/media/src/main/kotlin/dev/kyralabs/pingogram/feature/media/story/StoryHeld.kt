@@ -1,10 +1,12 @@
 package dev.kyralabs.pingogram.feature.media.story
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +71,7 @@ internal fun HeldBadge(modifier: Modifier = Modifier) {
             modifier =
                 Modifier
                     .size(IconButtonDefaults.largeContainerSize())
-                    .background(colors.mediaOverlay, MaterialShapes.Cookie9Sided.toShape()),
+                    .canonicalGlass(shape = MaterialShapes.Cookie9Sided.toShape(), tint = GlassTint.TopBar, sampling = GlassSampling.Half),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -83,7 +85,7 @@ internal fun HeldBadge(modifier: Modifier = Modifier) {
             text = stringResource(R.string.story_release_to_continue),
             modifier =
                 Modifier
-                    .background(colors.mediaOverlay, CircleShape)
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                     .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.small),
             color = colors.onMediaOverlay,
             style = MaterialTheme.typography.labelLarge,

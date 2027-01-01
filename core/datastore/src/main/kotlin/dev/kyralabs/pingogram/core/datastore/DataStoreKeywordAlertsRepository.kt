@@ -1,12 +1,10 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
@@ -17,9 +15,7 @@ import dev.kyralabs.pingogram.core.domain.repository.KeywordAlertsRepository
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,8 +32,7 @@ class DataStoreKeywordAlertsRepository
     ) : KeywordAlertsRepository {
         override val settings: Flow<KeywordAlertSettings> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { preferences ->
+                .mapPreferences { preferences ->
                     val defaults = KeywordAlertSettings()
                     KeywordAlertSettings(
                         words = preferences.words().toImmutableList(),
@@ -84,7 +79,8 @@ class DataStoreKeywordAlertsRepository
             try {
                 dataStore.edit(change)
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
     }

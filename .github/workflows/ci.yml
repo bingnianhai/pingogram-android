@@ -87,7 +87,10 @@ jobs:
         run: bash tools/build-libcore.sh
 
       - name: Assemble debug APK
-        run: tools/ci/gradle-plugin-retry.sh -I tools/ci/maven-central-mirror.gradle :app:assembleFossDebug --stacktrace --no-daemon
+        # Version carries the CI run number (9.8.0.<run>): every package is
+        # newer than the last, downgrades are refused, and a bug report can
+        # name its build. Bump the 9.8.0 base with the version timeline.
+        run: tools/ci/gradle-plugin-retry.sh -I tools/ci/maven-central-mirror.gradle :app:assembleFossDebug -Pversion=9.8.0.${{ github.run_number }} --stacktrace --no-daemon
 
       - name: Save the Gradle dependencies
         if: success() && github.ref == 'refs/heads/main' && steps.gradle-deps.outputs.cache-hit != 'true'

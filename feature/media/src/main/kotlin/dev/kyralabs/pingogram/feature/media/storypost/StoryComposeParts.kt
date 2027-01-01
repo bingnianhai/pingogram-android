@@ -161,7 +161,7 @@ private fun LinkDialog(
                     Text(stringResource(R.string.new_story_link_cancel))
                 }
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        }, containerColor = Color.Transparent)
 }
 
 /**

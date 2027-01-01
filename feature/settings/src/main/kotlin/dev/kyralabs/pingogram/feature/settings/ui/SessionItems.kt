@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -167,6 +168,7 @@ internal fun TerminateAllItem(
         onClick = onClick,
         enabled = !isTerminating,
         colors = destructiveItemColors(),
+        glassTint = GlassTint.Error,
         iconTone = SettingsIconTone.Error,
     )
 }

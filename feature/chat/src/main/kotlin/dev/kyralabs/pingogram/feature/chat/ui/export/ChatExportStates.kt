@@ -25,13 +25,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.kyralabs.pingogram.core.domain.model.ChatExportError
 import dev.kyralabs.pingogram.core.domain.model.ChatExportResult
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.text.bidiIsolated
 import dev.kyralabs.pingogram.core.ui.text.errorText
 import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import java.text.NumberFormat
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
@@ -147,7 +147,7 @@ internal fun DoneState(
                 )
             }
         }.joinToString("\n")
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s11,
         title = stringResource(R.string.chat_export_done_title),
         body = body,
@@ -190,7 +190,7 @@ internal fun FailedState(
     )
 }
 
-/** An error: an [EmptyState] with the error scene (s06), with [action]. */
+/** An error: an [ChatGlassEmptyState] with the error scene (s06), with [action]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ErrorState(
@@ -200,7 +200,7 @@ internal fun ErrorState(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s06,
         title = title,
         body = body,
@@ -220,7 +220,7 @@ internal fun NotAllowedState(
     isSecretChat: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s41,
         title = stringResource(R.string.chat_export_not_allowed_title),
         body = stringResource(if (isSecretChat) R.string.chat_export_secret_chat else R.string.chat_export_protected),

@@ -17,7 +17,9 @@ import dev.kyralabs.pingogram.core.domain.repository.MusicLibraryRepository
 import dev.kyralabs.pingogram.core.domain.repository.MusicPlayMode
 import dev.kyralabs.pingogram.core.domain.repository.PlaybackSettingsRepository
 import dev.kyralabs.pingogram.core.domain.repository.PlaybackSpeed
+import dev.kyralabs.pingogram.core.ui.text.UiText
 import dev.kyralabs.pingogram.core.ui.trace.TeardownTrace
+import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.content.Playback
 import dev.kyralabs.pingogram.feature.chat.ui.player.AudioKind
 import dev.kyralabs.pingogram.feature.chat.ui.player.AudioPlayer
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The voice messages, round video messages and songs of the chats as they play (`REQUIREMENTS.md` FR-C4): one at a
@@ -106,10 +109,19 @@ class ChatPlayback internal constructor(
     internal val mode: StateFlow<MusicPlayMode> = mutableMode.asStateFlow()
     private val mutableFavourites = MutableStateFlow<List<MusicFavourite>>(emptyList())
     internal val favourites: StateFlow<List<MusicFavourite>> = mutableFavourites.asStateFlow()
-    private val mutableMusicNotice = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    internal val musicNotice: SharedFlow<String> = mutableMusicNotice.asSharedFlow()
+    private val mutableMusicNotice = MutableSharedFlow<UiText>(extraBufferCapacity = 4)
+    internal val musicNotice: SharedFlow<UiText> = mutableMusicNotice.asSharedFlow()
     private var libraryWatch: Job? = null
-    private var activeSlot = 0
+    private var activeSlot = -1
+
+    /** Bumped by every play ask, so a slow fetch for an earlier tap cannot override a later one. */
+    private var requestGeneration = 0
+
+    /** Consecutive music errors; a whole queue failing stops instead of looping. */
+    private var errorStreak = 0
+
+    /** A favourite toggle/remove is in flight; a second tap waits instead of racing it. */
+    private var favouritePending = false
 
     private var session: Session? = null
 
@@ -131,6 +143,9 @@ class ChatPlayback internal constructor(
     private val listener =
         object : AudioPlayer.Listener {
             override fun onPlayingChanged(isPlaying: Boolean) {
+                // A song actually playing ends the error streak, even where the
+                // session already showed as playing and nothing else changes.
+                if (isPlaying) errorStreak = 0
                 val current = session?.takeIf { it.media != null && it.isPlaying != isPlaying } ?: return
                 current.isPlaying = isPlaying
                 if (isPlaying) current.startTicker(scope, player) else current.stopTicker(player)
@@ -138,6 +153,7 @@ class ChatPlayback internal constructor(
             }
 
             override fun onEnded() {
+                errorStreak = 0
                 val ended = session?.takeIf { it.media != null } ?: return
                 if (ended.media?.kind == AudioKind.Music) {
                     // Stage 8.9: a song that ends advances by the play mode instead of stopping.
@@ -165,8 +181,19 @@ class ChatPlayback internal constructor(
                 val failed = session ?: return
                 log.warn("Playback failed: ${failed.media?.kind}")
                 failed.owner.onPlaybackFailed()
-                if (failed.playable?.kind == AudioKind.Music) {
-                    mutableMusicNotice.tryEmit("这首歌无法播放")
+                if (failed.playable?.kind != AudioKind.Music) {
+                    stop(forGood = true)
+                    return
+                }
+                mutableMusicNotice.tryEmit(UiText.resource(R.string.music_notice_cannot_play))
+                // One bad song (a stream read timing out included) does not stop the
+                // queue: skip to the next, unless every queued song has now failed in
+                // a row — that bound is also what stops a one-song queue looping.
+                errorStreak++
+                val queueSize = mutableQueue.value.size
+                val bound = if (queueSize > 1) queueSize else MAX_ERROR_SKIPS
+                if (errorStreak < bound && advance(failed, forward = true, ended = false, fromError = true)) {
+                    return
                 }
                 stop(forGood = true)
             }
@@ -248,10 +275,12 @@ class ChatPlayback internal constructor(
     ) {
         watchLibrary()
         val owner = session?.owner?.takeIf { it.chatId == chatId } ?: dummyOwner(chatId)
+        val generation = ++requestGeneration
         scope.launch {
             val message = account.messages().message(chatId, messageId).getOrNull()
+            if (generation != requestGeneration) return@launch
             if (message?.content?.playable?.kind != AudioKind.Music) {
-                mutableMusicNotice.tryEmit("这首歌无法播放")
+                mutableMusicNotice.tryEmit(UiText.resource(R.string.music_notice_cannot_play))
                 return@launch
             }
             start(owner, message.id, startFraction = 0f, found = message, chatId = chatId, openMusic = true)
@@ -265,6 +294,7 @@ class ChatPlayback internal constructor(
     }
 
     internal fun toggleFavouriteCurrent() {
+        if (favouritePending) return
         val current = session ?: return
         val media = current.playable?.takeIf { it.kind == AudioKind.Music } ?: return
         val favourite =
@@ -277,21 +307,36 @@ class ChatPlayback internal constructor(
                 durationSeconds = (media.durationMillis / MILLIS).toInt(),
                 coverFileId = media.coverFileId,
             )
+        favouritePending = true
         scope.launch {
-            activeSlot = account.activeSlot()
-            musicLibrary.toggleFavourite(activeSlot, favourite)
+            try {
+                activeSlot = account.activeSlot()
+                musicLibrary.toggleFavourite(activeSlot, favourite)
+            } finally {
+                favouritePending = false
+            }
         }
     }
 
     internal fun removeFavourite(favourite: MusicFavourite) {
+        if (favouritePending) return
+        favouritePending = true
         scope.launch {
-            musicLibrary.removeFavourite(activeSlot, favourite.chatId, favourite.messageId)
+            try {
+                // The slot is read afresh: the cached one may be the previous
+                // account's, whose favourites this must never delete from.
+                activeSlot = account.activeSlot()
+                musicLibrary.removeFavourite(activeSlot, favourite.chatId, favourite.messageId)
+            } finally {
+                favouritePending = false
+            }
         }
     }
 
     internal fun playFavourite(favourite: MusicFavourite) {
         watchLibrary()
         val owner = session?.owner ?: dummyOwner(favourite.chatId)
+        val generation = ++requestGeneration
         if (favourite.chatId == 0L) {
             // A profile-music favourite: no message, stream the file itself.
             start(
@@ -315,8 +360,9 @@ class ChatPlayback internal constructor(
         }
         scope.launch {
             val message = account.messages().message(favourite.chatId, favourite.messageId).getOrNull()
+            if (generation != requestGeneration) return@launch
             if (message?.content?.playable?.kind != AudioKind.Music) {
-                mutableMusicNotice.tryEmit("这首收藏的来源已删除，无法播放")
+                mutableMusicNotice.tryEmit(UiText.resource(R.string.music_notice_favourite_gone))
                 return@launch
             }
             start(owner, message.id, startFraction = 0f, found = message, chatId = favourite.chatId, openMusic = true)
@@ -329,18 +375,35 @@ class ChatPlayback internal constructor(
             chatId = chatId,
             topic = null,
             loaded = { ChatHistory(messages = kotlinx.collections.immutable.persistentListOf(), reachedStart = true) },
-            showError = { mutableMusicNotice.tryEmit("播放失败，请重试") },
-            showPlaybackFailed = { mutableMusicNotice.tryEmit("这首歌无法播放") },
+            showError = { mutableMusicNotice.tryEmit(UiText.resource(R.string.music_notice_playback_failed)) },
+            showPlaybackFailed = { mutableMusicNotice.tryEmit(UiText.resource(R.string.music_notice_cannot_play)) },
         )
 
     private fun watchLibrary() {
-        if (libraryWatch != null) return
-        libraryWatch =
+        if (libraryWatch?.isActive == true) return
+        // Favourites follow the active slot for as long as the player lives: watching
+        // only the slot that was active at the first song meant a later account saw
+        // (and could delete from) the previous account's favourites.
+        val job =
             scope.launch {
                 launch { musicLibrary.playMode.collect { mutableMode.value = it } }
-                activeSlot = account.activeSlot()
-                musicLibrary.favourites(activeSlot).collect { mutableFavourites.value = it }
+                var favouritesJob: Job? = null
+                account.activeSlots.collect { slot ->
+                    if (slot == activeSlot) return@collect
+                    activeSlot = slot
+                    favouritesJob?.cancel()
+                    mutableFavourites.value = emptyList()
+                    mutableQueue.value = emptyList()
+                    favouritesJob =
+                        launch {
+                            musicLibrary.favourites(slot).collect { favourites ->
+                                if (slot == activeSlot) mutableFavourites.value = favourites
+                            }
+                        }
+                }
             }
+        libraryWatch = job
+        job.invokeOnCompletion { if (libraryWatch === job) libraryWatch = null }
     }
 
     /** Loads [session]'s chat songs as the queue, keeping [message] in it even past the first page. */
@@ -362,26 +425,35 @@ class ChatPlayback internal constructor(
         }
     }
 
-    /** Stage 8.9: moves from [from] by the play mode; [ended] is the song finishing, not a button. */
+    /**
+     * Stage 8.9: moves from [from] by the play mode; [ended] is the song finishing, not a
+     * button, [fromError] a song that failed (never replayed by SingleLoop). False when
+     * there is nowhere to move to.
+     */
     private fun advance(
         from: Session,
         forward: Boolean,
         ended: Boolean,
-    ) {
+        fromError: Boolean = false,
+    ): Boolean {
         val queue = mutableQueue.value
         val index = queue.indexOfFirst { it.id == from.messageId && it.chatId == from.chatId }
         if (queue.isEmpty() || index < 0) {
-            val neighbour = if (forward) from.next else from.previous
-            if (neighbour != null) {
+            // The queue runs newest first and forward steps to older songs, so the
+            // neighbour fallback does the same: forward is [Session.previous] (older),
+            // back is [Session.next] (newer). This used to be the other way round.
+            val neighbour = if (forward) from.previous else from.next
+            if (neighbour != null && neighbour.id != from.messageId) {
                 start(from.owner, neighbour.id, startFraction = 0f, found = neighbour, chatId = neighbour.chatId)
-            } else if (ended) {
-                stop(forGood = true)
+                return true
             }
-            return
+            if (ended) stop(forGood = true)
+            return false
         }
+        if (fromError && queue.size == 1) return false
         val targetIndex =
             when {
-                ended && mutableMode.value == MusicPlayMode.SingleLoop -> index
+                ended && !fromError && mutableMode.value == MusicPlayMode.SingleLoop -> index
                 mutableMode.value == MusicPlayMode.Shuffle && queue.size > 1 -> {
                     var pick = index
                     while (pick == index) pick = queue.indices.random()
@@ -394,6 +466,7 @@ class ChatPlayback internal constructor(
             }
         val target = queue[targetIndex]
         start(from.owner, target.id, startFraction = 0f, found = target, chatId = target.chatId)
+        return true
     }
 
     /** Plays or pauses message [messageId] of [owner]'s chat; another message in the player stops. */
@@ -454,6 +527,7 @@ class ChatPlayback internal constructor(
 
     /** Pauses what [owner] plays, and stops waiting for a file to play. */
     internal fun pause(owner: ScreenPlayback) {
+        requestGeneration++
         val current = session?.takeIf { it.owner === owner } ?: return
         if (current.media == null) {
             stop()
@@ -508,6 +582,7 @@ class ChatPlayback internal constructor(
         openMusic: Boolean = false,
         synthetic: Playable? = null,
     ) {
+        requestGeneration++
         stop(publish = false)
         val session = Session(owner, messageId, startFraction, chatId)
         this.session = session
@@ -539,7 +614,15 @@ class ChatPlayback internal constructor(
                 if (media?.kind == AudioKind.Music) {
                     watchLibrary()
                     if (openMusic) mutableMusicOpen.value = true
+                    // A queue from another chat (or not holding this song) is stale:
+                    // it must not show in the player or be advanced into while the
+                    // new queue loads. The queue this song belongs to stays.
+                    if (mutableQueue.value.none { it.id == messageId && it.chatId == chatId }) {
+                        mutableQueue.value = emptyList()
+                    }
                     if (message != null) loadQueue(session, message)
+                } else if (media != null) {
+                    mutableQueue.value = emptyList()
                 }
                 publish()
                 if (message != null && media != null) {
@@ -579,6 +662,8 @@ class ChatPlayback internal constructor(
     /** Nothing plays any more, and nothing will until a screen asks: frees the player and the controls. */
     private fun freePlayer() {
         mutableMusicOpen.value = false
+        mutableQueue.value = emptyList()
+        errorStreak = 0
         accountWatch?.cancel()
         accountWatch = null
         player.release()
@@ -819,24 +904,51 @@ private suspend fun FileRepository.downloaded(
     onError: (DomainError) -> Unit,
 ): FileState.Downloaded? {
     var requested = false
+    var seenActive = false
     var failure: DomainError? = null
+    // Bounded, and a download the user paused after it started ends the wait: both
+    // used to leave the message showing as playing forever, waiting on a file that
+    // was never coming (the pause was overridden by simply out-waiting it).
     val file =
-        observe(fileId)
-            .transformWhile { state ->
-                if (state is FileState.Downloaded) {
-                    emit(state)
-                    false
-                } else {
-                    if (!requested && !(state is FileState.Downloading && state.isActive)) {
-                        requested = true
-                        download(fileId, DownloadPriority.Visible).onFailure { failure = it }
+        withTimeoutOrNull(DOWNLOAD_WAIT_MILLIS) {
+            observe(fileId)
+                .transformWhile { state ->
+                    when {
+                        state is FileState.Downloaded -> {
+                            emit(state)
+                            false
+                        }
+
+                        state is FileState.Downloading && state.isActive -> {
+                            seenActive = true
+                            true
+                        }
+
+                        seenActive && state is FileState.Downloading && !state.isActive -> {
+                            failure = DomainError.Network
+                            false
+                        }
+
+                        else -> {
+                            if (!requested) {
+                                requested = true
+                                download(fileId, DownloadPriority.Visible).onFailure { failure = it }
+                            }
+                            failure == null
+                        }
                     }
-                    failure == null
-                }
-            }.firstOrNull()
+                }.firstOrNull()
+        }
+    if (file == null && failure == null) failure = DomainError.Network
     failure?.let(onError)
     return file
 }
+
+/** How long a voice message waits for its file before the wait gives up as a network failure. */
+private const val DOWNLOAD_WAIT_MILLIS = 60_000L
+
+/** Music errors skipped in a row when there is no queue to bound them by. */
+private const val MAX_ERROR_SKIPS = 10
 
 private const val MILLIS = 1000L
 

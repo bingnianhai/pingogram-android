@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.network
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -136,6 +137,7 @@ private fun UsageContent(
                 onClick = { onEvent(NetworkUsageEvent.Reset) },
                 enabled = !state.isResetting,
                 colors = destructiveItemColors(),
+                glassTint = GlassTint.Error,
             )
         }
     }

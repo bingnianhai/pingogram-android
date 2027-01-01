@@ -4,6 +4,7 @@ import dev.kyralabs.pingogram.core.common.ApplicationScope
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.common.result.map
 import dev.kyralabs.pingogram.core.data.di.AccountScoped
+import dev.kyralabs.pingogram.core.data.updates.updateRouter
 import dev.kyralabs.pingogram.core.domain.model.StoryUpload
 import dev.kyralabs.pingogram.core.domain.model.Transfers
 import dev.kyralabs.pingogram.core.domain.repository.StoryPostRepository
@@ -48,7 +49,7 @@ import kotlin.reflect.KClass
 @AccountScoped
 class TdlibTransferRepository private constructor(
     private val client: TdlibClient,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val storyPosts: StoryPostRepository?,
 ) : TransferRepository,
     TdlibUpdateCache {
@@ -73,11 +74,23 @@ class TdlibTransferRepository private constructor(
      * video-feed prefetch) must not restart them behind the user's back. An explicit new download clears the mark.
      * Session only, never persisted: file ids mean nothing to the next TDLib instance.
      */
-    private val userCancelled = HashSet<Int>()
+    private val userCancelled = LinkedHashSet<Int>()
+
+    init {
+        // Audit core medium 18: file ids belong to one TDLib instance; the marks of a
+        // closed session must not suppress (or accumulate into) the next one.
+        client.updateRouter(scope).onSessionEnd {
+            synchronized(userCancelled) { userCancelled.clear() }
+        }
+    }
 
     /** Marks [fileIds] as cancelled or paused by the user; see [userCancelled]. */
     internal fun markUserCancelled(fileIds: Collection<Int>) {
-        synchronized(userCancelled) { userCancelled.addAll(fileIds) }
+        synchronized(userCancelled) {
+            userCancelled.addAll(fileIds)
+            // Bounded: the eldest marks go first (audit core medium 18).
+            while (userCancelled.size > MAX_USER_CANCELLED) userCancelled.remove(userCancelled.first())
+        }
     }
 
     /** Clears the user-cancelled mark of [fileId]: the user asked for it again. */
@@ -113,7 +126,15 @@ class TdlibTransferRepository private constructor(
         start: suspend () -> Outcome<TdApi.File>,
     ): Outcome<Unit> {
         store.update { it.requesting(fileId) }
-        val answer = start()
+        // Audit core medium 17: a start that throws (or a caller that leaves) must not
+        // leave the entry behind — it held the keep-alive service on forever.
+        val answer =
+            try {
+                start()
+            } catch (error: Exception) {
+                store.update { it.copy(downloads = it.downloads.removing(fileId)) }
+                throw error
+            }
         store.update { state ->
             when (answer) {
                 is Outcome.Success -> state.answered(answer.value)
@@ -132,7 +153,13 @@ class TdlibTransferRepository private constructor(
         start: suspend () -> Outcome<Unit>,
     ): Outcome<Unit> {
         store.update { state -> fileIds.fold(state, TransferState::requesting) }
-        val answer = start()
+        val answer =
+            try {
+                start()
+            } catch (error: Exception) {
+                store.update { it.copy(downloads = it.downloads - fileIds) }
+                throw error
+            }
         if (answer is Outcome.Failure) store.update { it.copy(downloads = it.downloads - fileIds) }
         return answer
     }
@@ -312,3 +339,6 @@ private val TRANSFER_UPDATES: Set<KClass<out TdApi.Update>> =
         TdApi.UpdateMessageSendSucceeded::class,
         TdApi.UpdateNewMessage::class,
     )
+
+/** User-cancelled marks kept at most (audit 2026-12-29 core medium 18). */
+private const val MAX_USER_CANCELLED = 4096

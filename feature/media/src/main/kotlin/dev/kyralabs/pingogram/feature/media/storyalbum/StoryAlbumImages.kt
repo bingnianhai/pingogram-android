@@ -1,7 +1,9 @@
 package dev.kyralabs.pingogram.feature.media.storyalbum
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,7 @@ internal fun AlbumImage(
     sizePx: Int,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+    Box(modifier.canonicalGlass(shape = MaterialTheme.shapes.large, tint = GlassTint.Panel, sampling = GlassSampling.Half)) {
         val fileId = picture?.fileIdFor(sizePx)
         val alpha = remember(fileId) { Animatable(0f) }
         if (picture?.minithumbnail != null) {

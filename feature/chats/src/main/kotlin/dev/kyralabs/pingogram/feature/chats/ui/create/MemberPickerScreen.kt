@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import androidx.compose.material3.IconButtonDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialInputChip as InputChip
@@ -189,6 +190,12 @@ private fun PickerSearchField(
             searchBarState = rememberSearchBarState(),
             onSearch = { keyboard?.hide() },
             modifier = Modifier.fillMaxWidth(),
+            // Transparent: the glass Surface is the field's container.
+            colors =
+                SearchBarDefaults.inputFieldColors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                ),
             placeholder = { Text(stringResource(R.string.create_search)) },
             leadingIcon = { Icon(painterResource(UiR.drawable.ic_search), contentDescription = null) },
             trailingIcon =

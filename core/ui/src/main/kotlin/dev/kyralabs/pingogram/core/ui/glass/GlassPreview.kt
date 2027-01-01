@@ -14,16 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import dev.kyralabs.pingogram.core.ui.R
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 
@@ -37,7 +34,6 @@ import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 private fun GlassComponentsPreview() {
     PingogramPreview {
         val backdrop = rememberGlassBackdrop()
-        var selectedTab by remember { mutableIntStateOf(0) }
         var slider by remember { mutableFloatStateOf(0.4f) }
         Box(Modifier.fillMaxSize()) {
             // The sampled content layer: hard-edged shapes so the lens bend shows.
@@ -86,15 +82,6 @@ private fun GlassComponentsPreview() {
                         valueRange = 0f..1f,
                         onValueChange = { slider = it },
                         onValueChangeFinished = {},
-                    )
-                    GlassBottomBar(
-                        items = listOf(
-                            "Chats" to painterResource(R.drawable.ic_chat),
-                            "Calls" to painterResource(R.drawable.ic_call),
-                            "Add" to painterResource(R.drawable.ic_add),
-                        ),
-                        selectedIndex = selectedTab,
-                        onSelect = { selectedTab = it },
                     )
                 }
             }

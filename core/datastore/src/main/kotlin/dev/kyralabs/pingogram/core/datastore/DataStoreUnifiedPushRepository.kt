@@ -1,22 +1,18 @@
 package dev.kyralabs.pingogram.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.domain.model.UnifiedPushRegistration
 import dev.kyralabs.pingogram.core.domain.repository.UnifiedPushRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,14 +29,13 @@ class DataStoreUnifiedPushRepository
     ) : UnifiedPushRepository {
         override val enabled: Flow<Boolean> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .map { it.valueOf<Boolean>(ENABLED) ?: false }
+                .mapPreferences { it.valueOf<Boolean>(ENABLED) ?: false }
                 .distinctUntilChanged()
 
         override suspend fun setEnabled(enabled: Boolean): Outcome<Unit> = edit { it[ENABLED] = enabled }
 
         override val distributor: Flow<String?> =
-            dataStore.data.map { it.valueOf<String>(DISTRIBUTOR) }.distinctUntilChanged()
+            dataStore.data.mapPreferences { it.valueOf<String>(DISTRIBUTOR) }.distinctUntilChanged()
 
         override suspend fun currentDistributor(): Outcome<String?> = read { it.valueOf<String>(DISTRIBUTOR) }
 
@@ -48,7 +43,7 @@ class DataStoreUnifiedPushRepository
             edit { if (packageName == null) it.remove(DISTRIBUTOR) else it[DISTRIBUTOR] = packageName }
 
         override val registrations: Flow<Map<Int, UnifiedPushRegistration>> =
-            dataStore.data.map(::registrationsOf).distinctUntilChanged()
+            dataStore.data.mapPreferences(::registrationsOf).distinctUntilChanged()
 
         override suspend fun currentRegistrations(): Outcome<Map<Int, UnifiedPushRegistration>> =
             read(::registrationsOf)
@@ -67,7 +62,8 @@ class DataStoreUnifiedPushRepository
         private suspend fun <T> read(value: (Preferences) -> T): Outcome<T> =
             try {
                 Outcome.Success(value(dataStore.data.first()))
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not read: ${error.message}"))
             }
 
@@ -75,7 +71,8 @@ class DataStoreUnifiedPushRepository
             try {
                 dataStore.edit(change)
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
     }

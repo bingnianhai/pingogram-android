@@ -3,8 +3,9 @@ package dev.kyralabs.pingogram.feature.chat.ui
 import androidx.compose.material3.MenuDefaults
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -14,6 +15,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialPlainTooltip as PlainTooltip
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.GlassToolbarIconButton
@@ -34,6 +37,7 @@ import dev.kyralabs.pingogram.feature.chat.R
  * Save, where photos or videos are among the selection (`docs/DESIGN_SYSTEM.md` §6 "Selection mode"): one button that
  * opens a [DropdownMenu] with "Save to Downloads" and "Save to gallery", so the toolbar keeps its six buttons.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SaveMenuButton(onAction: (MessageAction) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -45,20 +49,25 @@ internal fun SaveMenuButton(onAction: (MessageAction) -> Unit) {
             }
         }
         // A popup window cannot sample the backdrop: fallback glass.
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier =
-                Modifier.chatGlass(
-                    shape = RoundedCornerShape(16.dp),
-                    tint = GlassTint.Menu,
-                    sampling = GlassSampling.Fallback,
-                ),
-            containerColor = Color.Transparent,
-            shadowElevation = 0.dp,
-        ) {
-            listOf(MessageAction.SaveToDownloads, MessageAction.SaveToGallery).forEach { action ->
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(index = 0, count = 1),
+                modifier =
+                    Modifier.chatGlass(
+                        shape = MenuDefaults.groupShape(index = 0, count = 1).shape,
+                        tint = GlassTint.Menu,
+                        sampling = GlassSampling.Fallback,
+                    ),
+                containerColor = Color.Transparent,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+            val actions = listOf(MessageAction.SaveToDownloads, MessageAction.SaveToGallery)
+            actions.forEachIndexed { index, action ->
                 DropdownMenuItem(
+                    shape = MenuDefaults.itemShape(index, actions.size).shape,
                     text = { Text(stringResource(action.label)) },
                     onClick = {
                         open = false
@@ -67,6 +76,8 @@ internal fun SaveMenuButton(onAction: (MessageAction) -> Unit) {
                     leadingIcon = { Icon(painterResource(action.icon), contentDescription = null) },
                     colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                 )
+            }
+            }
             }
         }
     }

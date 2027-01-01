@@ -169,6 +169,9 @@ internal fun RightsGroup(
     items: ImmutableList<RightSwitch>,
     onToggle: (key: String, on: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    // False while a save is in flight: every switch shows its disabled
+    // style instead of accepting a toggle the ViewModel would drop.
+    enabled: Boolean = true,
 ) {
     val rows =
         items.map { item ->
@@ -178,7 +181,7 @@ internal fun RightsGroup(
                     checked = item.checked,
                     onCheckedChange = { onToggle(item.key, it) },
                     shapes = shapes,
-                    enabled = item.enabled,
+                    enabled = enabled && item.enabled,
                     modifier = Modifier.testTag(item.key),
                 )
             }

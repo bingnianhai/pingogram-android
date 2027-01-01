@@ -113,7 +113,7 @@ class NotificationActionWorker
             val LOGIN_TIMEOUT = 30.seconds
 
             /** The id of [getForegroundInfo]'s notification; group notifications are tagged, this one is not. */
-            const val FOREGROUND_ID = 1
+            const val FOREGROUND_ID = 7104
         }
     }
 

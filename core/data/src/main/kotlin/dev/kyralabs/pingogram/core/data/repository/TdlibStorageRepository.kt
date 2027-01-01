@@ -4,8 +4,10 @@ import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.common.result.map
 import dev.kyralabs.pingogram.core.data.di.AccountScoped
 import dev.kyralabs.pingogram.core.domain.model.StorageUsage
+import dev.kyralabs.pingogram.core.domain.repository.ChatRepository
 import dev.kyralabs.pingogram.core.domain.repository.StorageRepository
 import dev.kyralabs.pingogram.core.tdlib.TdlibClient
+import kotlinx.coroutines.flow.first
 import org.drinkless.tdlib.TdApi
 import javax.inject.Inject
 
@@ -18,6 +20,7 @@ class TdlibStorageRepository
     @Inject
     constructor(
         private val client: TdlibClient,
+        private val chats: ChatRepository,
     ) : StorageRepository {
         override suspend fun storageUsage(): Outcome<StorageUsage> =
             client.request(TdApi.GetStorageStatisticsFast()).map { it.toStorageUsage() }
@@ -27,7 +30,12 @@ class TdlibStorageRepository
 
         override suspend fun optimizeStorage(): Outcome<Long> {
             val pinned = mutableListOf<Long>()
-            for (list in listOf(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
+            // Audit 2026-12-31 uncovered 20: chats pinned in a folder are kept too, not
+            // only the main list's and the archive's.
+            val lists =
+                listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive()) +
+                    chats.folders.first().map { TdApi.ChatListFolder(it.id) }
+            for (list in lists) {
                 when (val ids = pinnedChatIds(list)) {
                     is Outcome.Success -> pinned += ids.value
 
@@ -57,8 +65,8 @@ class TdlibStorageRepository
                 when (val chat = client.request(TdApi.GetChat(id))) {
                     is Outcome.Success -> {
                         val isPinned =
-                            chat.value.positions.any {
-                                it.list.constructor == list.constructor && it.isPinned
+                            chat.value.positions.any { position ->
+                                position.isPinned && position.list.sameListAs(list)
                             }
                         if (!isPinned) break
                         pinned += id
@@ -161,3 +169,10 @@ internal fun cacheFileTypes(): Array<TdApi.FileType> =
         TdApi.FileTypePhotoStory(),
         TdApi.FileTypeVideoStory(),
     )
+
+/** Whether two chat lists are the same list; folders tell apart by their id. */
+private fun TdApi.ChatList.sameListAs(other: TdApi.ChatList): Boolean =
+    when {
+        this is TdApi.ChatListFolder && other is TdApi.ChatListFolder -> chatFolderId == other.chatFolderId
+        else -> constructor == other.constructor
+    }

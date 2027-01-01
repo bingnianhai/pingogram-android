@@ -154,8 +154,14 @@ class TdlibAttachmentRepository internal constructor(
         }
 
     /**
-     * [sendAttachments]; the copies of the attachments TDLib did not accept are deleted, as nothing will send them.
+     * Sends that stopped part-way, by the attachments' copies: how many TDLib accepted.
+     * Audit 2026-12-29 core medium 21: a retry of the same send used to re-send the groups
+     * that already went (duplicates in the chat), while the copies it still needed had
+     * been deleted. Now the unsent copies are kept and a retry resumes after the sent
+     * groups; a send that fails before anything went still discards its copies.
      */
+    private val partialSends = LinkedHashMap<String, Int>()
+
     override suspend fun send(
         chatId: Long,
         attachments: List<Attachment>,
@@ -163,11 +169,31 @@ class TdlibAttachmentRepository internal constructor(
         options: SendOptions,
         replyTo: ReplyTarget?,
     ): Outcome<Unit> {
-        val result = client.sendAttachments(chatId, attachments, caption.cleaned(), options.resolved(), replyTo)
+        val key = chatId.toString() + "|" + attachments.joinToString("|") { it.path }
+        val resumeFrom = synchronized(partialSends) { partialSends[key] ?: 0 }
+        val result =
+            client.sendAttachments(
+                chatId,
+                attachments,
+                caption.cleaned(),
+                options.resolved(),
+                replyTo,
+                skip = resumeFrom,
+            )
         result.failure?.let { failure ->
-            discard(attachments.drop(result.sent))
+            if (result.sent > 0) {
+                synchronized(partialSends) {
+                    partialSends[key] = result.sent
+                    while (partialSends.size > MAX_PARTIAL_SENDS) {
+                        partialSends.remove(partialSends.keys.first())
+                    }
+                }
+            } else {
+                discard(attachments)
+            }
             return failure
         }
+        synchronized(partialSends) { partialSends.remove(key) }
         return Outcome.Success(Unit)
     }
 
@@ -321,11 +347,17 @@ internal suspend fun TdlibClient.sendAttachments(
     caption: FormattedText,
     options: SendOptions,
     replyTo: ReplyTarget?,
+    skip: Int = 0,
 ): AttachmentSend {
     val captioned = captionIndex(attachments)
     val tdCaption = caption.takeIf { it.text.isNotBlank() }?.toTdFormattedText()
     var sent = 0
     for ((index, group) in albumGroups(attachments).withIndex()) {
+        // A resumed send: these groups already went; the caption and reply went with them.
+        if (sent + group.size <= skip) {
+            sent += group.size
+            continue
+        }
         val contents =
             group.mapIndexed { offset, attachment ->
                 attachment.toInputMessageContent(tdCaption.takeIf { sent + offset == captioned })
@@ -358,3 +390,6 @@ internal suspend fun TdlibClient.sendMessage(
     replyTo: TdApi.InputMessageReplyTo?,
 ): Outcome<Unit> =
     request(TdApi.SendMessage(chatId, options.tdTopic(), replyTo, options.toTdOptions(), null, content)).map {}
+
+/** Part-way sends remembered for a resuming retry (audit 2026-12-29 core medium 21). */
+private const val MAX_PARTIAL_SENDS = 16

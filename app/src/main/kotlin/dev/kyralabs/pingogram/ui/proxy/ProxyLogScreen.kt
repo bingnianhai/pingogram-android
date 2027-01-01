@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +16,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,16 +35,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.R
+import dev.kyralabs.pingogram.core.ui.component.RoundBackButton
+import dev.kyralabs.pingogram.core.ui.glass.GlassRowShape
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.ui.ProxyGlassPillButton
 import kotlinx.coroutines.Dispatchers
@@ -115,39 +118,45 @@ internal fun ProxyLogOverlay(
                     )
                     context.contentResolver.openOutputStream(uri)?.use { output ->
                         output.write(text.toByteArray(Charsets.UTF_8))
-                    } ?: error("无法打开所选文件")
+                    } ?: error(context.getString(R.string.proxy_cannot_open_file))
                 }.isSuccess
             }
-            exportStatus = if (saved) "日志已保存（已脱敏）" else "保存失败，请重试"
+            exportStatus = context.getString(if (saved) R.string.proxy_log_saved else R.string.proxy_log_save_failed)
             ProxyLog.log("log", if (saved) "日志已导出到文件" else "日志导出到文件失败")
         }
     }
 
-    Box(modifier.fillMaxSize().glassAuroraBackground()) {
+    Box(
+        modifier.fillMaxSize().then(
+            // Stage 10.2: no gradient layer; shell wallpaper/plain shows through.
+            if (isAmoledBlack()) Modifier.background(colors.surface) else Modifier,
+        ),
+    ) {
         Column(
-            Modifier.fillMaxSize().statusBarsPadding()
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .padding(horizontal = spacing.large),
         ) {
             Spacer(Modifier.height(spacing.extraLarge))
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(spacing.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                RoundBackButton(label = stringResource(R.string.proxy_back), onClick = onClose)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "代理日志",
+                        text = stringResource(R.string.proxy_log),
                         modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         color = colors.onSurface,
                     )
                     Text(
-                        text = "共 ${lines.size} 行，导出前自动脱敏",
+                        text = stringResource(R.string.proxy_log_lines, lines.size),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
                 }
-                ProxyGlassPillButton(text = "关闭", selected = true, onClick = onClose)
+                ProxyGlassPillButton(text = stringResource(R.string.proxy_close), selected = true, onClick = onClose)
             }
             Spacer(Modifier.height(spacing.medium))
             FlowRow(
@@ -155,18 +164,18 @@ internal fun ProxyLogOverlay(
                 verticalArrangement = Arrangement.spacedBy(spacing.small),
             ) {
                 ProxyGlassPillButton(
-                    text = if (followLatest) "跟随最新：开" else "跟随最新：关",
+                    text = stringResource(if (followLatest) R.string.proxy_follow_on else R.string.proxy_follow_off),
                     selected = followLatest,
                 ) { followLatest = !followLatest }
-                ProxyGlassPillButton(text = "分享导出", selected = false) {
+                ProxyGlassPillButton(text = stringResource(R.string.proxy_share_export), selected = false) {
                     scope.launch {
                         exportStatus = shareLog(context, viewModel)
                     }
                 }
-                ProxyGlassPillButton(text = "存为文件", selected = false) {
+                ProxyGlassPillButton(text = stringResource(R.string.proxy_save_file), selected = false) {
                     saveLauncher.launch(logFileName())
                 }
-                ProxyGlassPillButton(text = "清空", selected = false) {
+                ProxyGlassPillButton(text = stringResource(R.string.proxy_clear), selected = false) {
                     scope.launch(Dispatchers.IO) {
                         ProxyLog.clear(context.applicationContext)
                     }
@@ -181,7 +190,7 @@ internal fun ProxyLogOverlay(
             Box(
                 Modifier.fillMaxWidth().weight(1f)
                     .canonicalGlass(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = GlassRowShape,
                         tint = GlassTint.Surface,
                         sampling = GlassSampling.Half,
                     )
@@ -189,7 +198,7 @@ internal fun ProxyLogOverlay(
             ) {
                 if (lines.isEmpty()) {
                     Text(
-                        "暂无日志。连接一次节点后，应用事件和 sing-box 核心日志会出现在这里。",
+                        stringResource(R.string.proxy_log_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(spacing.small),
@@ -205,10 +214,8 @@ internal fun ProxyLogOverlay(
                         itemsIndexed(lines, key = { index, _ -> index }) { _, line ->
                             Text(
                                 text = line,
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp,
                                 ),
                                 color = colors.onSurface,
                             )
@@ -216,7 +223,7 @@ internal fun ProxyLogOverlay(
                     }
                 }
             }
-            Spacer(Modifier.height(120.dp))
+            Spacer(Modifier.height(spacing.large))
         }
     }
 }
@@ -242,6 +249,11 @@ private suspend fun shareLog(context: Context, viewModel: ProxyViewModel): Strin
                 viewModel.logExportSecrets(),
             )
             val dir = File(appContext.cacheDir, "proxy-logs").apply { mkdirs() }
+            // Exports do not accumulate forever in cacheDir.
+            dir.listFiles()
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(2)
+                ?.forEach { runCatching { it.delete() } }
             val file = File(dir, logFileName())
             file.writeText(text, Charsets.UTF_8)
             val uri = runCatching {
@@ -249,7 +261,7 @@ private suspend fun shareLog(context: Context, viewModel: ProxyViewModel): Strin
             }.getOrNull()
             text to uri
         }.getOrNull()
-    } ?: return "导出失败，请重试"
+    } ?: return context.getString(R.string.proxy_export_failed)
 
     val (text, uri) = prepared
     val send = Intent(Intent.ACTION_SEND).apply {
@@ -260,14 +272,14 @@ private suspend fun shareLog(context: Context, viewModel: ProxyViewModel): Strin
         } else {
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        putExtra(Intent.EXTRA_SUBJECT, "BGlass 代理日志")
+        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.proxy_log_subject))
     }
     return runCatching {
-        context.startActivity(Intent.createChooser(send, "分享代理日志"))
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.proxy_share_log_title)))
         ProxyLog.log("log", if (uri != null) "日志已分享导出（文件）" else "日志已分享导出（文本）")
-        "已打开分享（导出内容已脱敏）"
+        context.getString(R.string.proxy_log_shared)
     }.getOrElse {
         ProxyLog.log("log", "分享日志失败：${it.message ?: it.javaClass.simpleName}")
-        "没有可用的分享应用"
+        context.getString(R.string.proxy_no_share_app)
     }
 }

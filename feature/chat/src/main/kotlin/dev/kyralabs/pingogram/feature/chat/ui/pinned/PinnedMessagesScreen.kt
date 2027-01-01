@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.chat.ui.pinned
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import dev.kyralabs.pingogram.core.domain.model.ChatHeaderStyle
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.rememberScrollingListState
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
@@ -68,6 +68,7 @@ import dev.kyralabs.pingogram.feature.chat.ui.titleHeight
 import dev.kyralabs.pingogram.feature.chat.ui.wallpaper.ConversationBackdropBox
 import dev.kyralabs.pingogram.feature.chat.ui.wallpaper.ConversationBarSlot
 import dev.kyralabs.pingogram.feature.chat.ui.wallpaper.ConversationSheet
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import kotlinx.collections.immutable.persistentListOf
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
@@ -99,11 +100,13 @@ internal fun PinnedMessagesScreen(
     val lifted = liftedBubble(actions, items, lift)
     val onMenuEvent: (ChatEvent) -> Unit = remember(onEvent) { { event -> onEvent(PinnedPageEvent.Menu(event)) } }
     // Over a Telegram wallpaper the wallpaper fills the window, blurred behind the top bar, as in the conversation.
-    ConversationBackdropBox(modifier) {
+    // Stage 10.2: plain-surface root under the chat wallpaper sheet, as
+    // the conversation's; no global wallpaper here.
+    ConversationBackdropBox(modifier.background(MaterialTheme.colorScheme.surface)) {
         PausedUnderMenu(lift) {
             Scaffold(
                 modifier = Modifier.fillMaxSize().blurBehindMenu(lift, MaterialTheme.sizes.messageMenuBlur),
-                topBar = { ConversationBarSlot { barColor -> PinnedTopBar(state, query, onEvent, onBack, barColor) } },
+                topBar = { ConversationBarSlot { PinnedTopBar(state, query, onEvent, onBack) } },
                 // The sheet paints the bar's container around itself (ContentSheet), as the conversation's does.
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -137,7 +140,6 @@ private fun PinnedTopBar(
     query: TextFieldState,
     onEvent: (PinnedPageEvent) -> Unit,
     onBack: () -> Unit,
-    barColor: Color,
 ) {
     val height = titleHeight(ChatHeaderStyle.Compact)
     SearchTopBarSlot(
@@ -154,7 +156,11 @@ private fun PinnedTopBar(
             navigationIcon = { TonalBarButton(R.string.pinned_back, UiR.drawable.ic_arrow_back, onBack) },
             actions = { PinnedMoreMenu(canUnpinAll = state.canUnpin && state.total > 0, onEvent) },
             expandedHeight = height,
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor, scrolledContainerColor = barColor),
+            colors =
+                TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
             // As the conversation's: back and More's 40 dp containers on the window margin (docs/DESIGN_SYSTEM.md §7).
             contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.small),
         )
@@ -233,7 +239,7 @@ private fun LazyItemScope.PinnedState(
 
         is PinnedPageContent.Empty -> {
             val filtered = content.filtered
-            EmptyState(
+            ChatGlassEmptyState(
                 scene = Illustrations.s03,
                 title = stringResource(if (filtered) R.string.pinned_none_found_title else R.string.pinned_empty_title),
                 body = stringResource(if (filtered) R.string.pinned_none_found_body else R.string.pinned_empty_body),
@@ -242,7 +248,7 @@ private fun LazyItemScope.PinnedState(
         }
 
         is PinnedPageContent.Error -> {
-            EmptyState(
+            ChatGlassEmptyState(
                 scene = Illustrations.s06,
                 title = stringResource(R.string.pinned_error_title),
                 body = errorText(content.error),

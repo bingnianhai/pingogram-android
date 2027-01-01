@@ -32,7 +32,9 @@ internal fun WelcomeDraft.toInputMessageContent(): TdApi.InputMessageContent {
             }
 
             is WelcomePhoto.Kept -> {
-                val largest = photo.photo.sizes.maxBy { it.width.toLong() * it.height }
+                // No sizes: the text alone goes, rather than crashing on maxBy of empty.
+                val largest = photo.photo.sizes.maxByOrNull { it.width.toLong() * it.height }
+                    ?: return TdApi.InputMessageText(formatted, null, false)
                 val file = TdApi.InputFileId(largest.file.id)
                 TdApi.InputPhoto(file, null, null, intArrayOf(), largest.width, largest.height)
             }

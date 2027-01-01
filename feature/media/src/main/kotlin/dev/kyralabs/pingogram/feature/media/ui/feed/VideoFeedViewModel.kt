@@ -109,6 +109,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
@@ -228,6 +230,15 @@ class VideoFeedViewModel internal constructor(
     private var commentsJob: Job? = null
     private var commentsFor: FeedKey? = null
     private var commentsThread: MessageThread? = null
+
+    /** Bumped on every open/close/refresh; a stale refresh never overwrites a newer one. */
+    private var commentsGeneration = 0
+
+    /** Sends run one at a time, so reply counts cannot race each other. */
+    private val commentsSendMutex = Mutex()
+
+    /** Last forward sheet opened, for tap debouncing. */
+    private var lastForwardAtMillis = 0L
 
     /** TDLib's answers about the items asked about so far, kept across runs of the feed. */
     private val propertiesCache = MutableStateFlow<Map<FeedKey, MessageProperties>>(emptyMap())
@@ -504,7 +515,11 @@ class VideoFeedViewModel internal constructor(
 
             MediaViewerEvent.Forward -> {
                 val entry = feed.value.current ?: return
-                if (propertiesCache.value[entry.key]?.canBeForwarded == true) {
+                val now = System.currentTimeMillis()
+                if (now - lastForwardAtMillis >= FORWARD_DEBOUNCE_MILLIS &&
+                    propertiesCache.value[entry.key]?.canBeForwarded == true
+                ) {
+                    lastForwardAtMillis = now
                     effectChannel.trySend(MediaViewerEffect.Forward(entry.key.chatId, entry.key.messageId))
                 }
             }
@@ -564,6 +579,9 @@ class VideoFeedViewModel internal constructor(
     private fun maybeLoadMore() {
         val state = feed.value
         if (state.phase != FeedPhase.Ready || state.loadingMore || state.exhausted || failedMore) return
+        // Hard cap: a long session must not grow entries (and every scan over
+        // them) without bound. Trimming policy is the owner's to settle.
+        if (state.entries.size >= MAX_ENTRIES) return
         val nearContinuation = when (state.mode) {
             VideoFeedMode.Reverse -> state.currentIndex < PREFETCH_DISTANCE
             VideoFeedMode.Forward, VideoFeedMode.Random ->
@@ -644,17 +662,32 @@ class VideoFeedViewModel internal constructor(
      * [collected] ready to join the feed: shuffled and marked seen in random mode, turned oldest-first in
      * reverse mode (the search hands it over newest-first), as found in forward mode.
      */
-    private fun finishBatch(collected: List<FeedEntry>): List<FeedEntry> = when (feed.value.mode) {
-        VideoFeedMode.Forward -> collected
-        VideoFeedMode.Reverse -> collected.reversed()
-        VideoFeedMode.Random -> {
-            seen += collected.map { it.key }
-            collected.shuffled(Random.Default)
+    private fun finishBatch(collected: List<FeedEntry>): List<FeedEntry> {
+        // Every mode marks what it showed: forward/reverse batches could repeat
+        // a video when the search shifts, colliding pager keys.
+        seen += collected.map { it.key }
+        return when (feed.value.mode) {
+            VideoFeedMode.Forward -> collected
+            VideoFeedMode.Reverse -> collected.reversed()
+            VideoFeedMode.Random -> collected.shuffled(Random.Default)
         }
     }
 
     /** [batch] joins the feed (the first batch makes it ready); its chats become known. */
-    private fun append(batch: List<FeedEntry>) {
+    private fun append(rawBatch: List<FeedEntry>) {
+        // Belt and braces against duplicate pager keys (a shifting search can
+        // hand the same video twice across batches in any mode): drop anything
+        // already in the feed, and never grow past the hard cap.
+        val existing = feed.value.entries.mapTo(mutableSetOf()) { it.key }
+        val room = (MAX_ENTRIES - existing.size).coerceAtLeast(0)
+        val batch = rawBatch.filter { it.key !in existing }.take(room)
+        if (batch.isEmpty()) {
+            // Nothing new joined: do not immediately re-fetch in a loop; turning
+            // the page retries, and a full feed is simply exhausted.
+            failedMore = room > 0
+            feed.update { it.copy(loadingMore = false, exhausted = it.exhausted || room == 0) }
+            return
+        }
         knownChats.update { known ->
             known + batch.associate { it.chat.id to it.chat }
         }
@@ -712,10 +745,13 @@ class VideoFeedViewModel internal constructor(
             return
         }
         val media = entry.message.content.toViewerMedia() as? ViewerMedia.Clip
-        val target = media?.playTarget(entry.key.messageId, states)
+        val target = media?.playTarget(entry.key.messageId, states)?.copy(chatId = entry.key.chatId)
+        // Only the neighbourhood is scanned, however long the feed has grown.
+        val from = (state.currentIndex - FOCUS_WINDOW).coerceAtLeast(0)
+        val to = (state.currentIndex + FOCUS_WINDOW + 1).coerceAtMost(state.entries.size)
         downloads.focus(
-            state.entries.map { it.fileId },
-            state.currentIndex,
+            state.entries.subList(from, to).map { it.fileId },
+            state.currentIndex - from,
             states,
             streamed = (target?.source as? PlaySource.Stream)?.fileId,
         )
@@ -871,7 +907,14 @@ class VideoFeedViewModel internal constructor(
         val count = previous?.count ?: snapshot?.totalCount ?: 0
         viewModelScope.launch {
             try {
-                val emoji = if (chosen) HEART_EMOJI else availableHeartEmoji(key) ?: return@launch
+                val emoji = if (chosen) {
+                    HEART_EMOJI
+                } else {
+                    availableHeartEmoji(key) ?: run {
+                        effectChannel.showError(DomainError.InputRejected, "user:media-heart")
+                        return@launch
+                    }
+                }
                 setHeart(key, HeartState((count + if (chosen) -1 else 1).coerceAtLeast(0), !chosen))
                 val result = if (chosen) {
                     messageActions.removeReaction(key.chatId, key.messageId, ReactionType.Emoji(emoji))
@@ -984,6 +1027,7 @@ class VideoFeedViewModel internal constructor(
         if (!force && commentsFor == key && commentsState.value != MediaCommentsState.Closed) return
         commentsFor = key
         commentsThread = null
+        val generation = ++commentsGeneration
         val knownCount = overrides.value.replies[key] ?: entry.message.interactionInfo?.replyCount
         commentsState.value = MediaCommentsState.Loading
         commentsJob?.cancel()
@@ -993,6 +1037,7 @@ class VideoFeedViewModel internal constructor(
             } ?: Outcome.Failure(DomainError.Network)
             when (result) {
                 is Outcome.Success -> {
+                    if (generation != commentsGeneration) return@launch
                     commentsThread = result.value
                     refreshComments(
                         key,
@@ -1003,7 +1048,7 @@ class VideoFeedViewModel internal constructor(
 
                 is Outcome.Failure -> {
                     ErrorToastGuard.silent("comment-load", result.error)
-                    if (commentsFor == key) {
+                    if (generation == commentsGeneration && commentsFor == key) {
                         commentsState.value = if (result.error == DomainError.NotFound && knownCount == null) {
                             MediaCommentsState.Unavailable
                         } else {
@@ -1016,6 +1061,7 @@ class VideoFeedViewModel internal constructor(
     }
 
     private fun closeComments() {
+        commentsGeneration++
         commentsJob?.cancel()
         commentsJob = null
         commentsFor = null
@@ -1029,38 +1075,71 @@ class VideoFeedViewModel internal constructor(
         thread: MessageThread,
         expectedCount: Int,
     ) {
-        var messages = loadCommentMessages(key, thread) ?: return
+        val generation = ++commentsGeneration
+        var messages = loadCommentMessages(key, thread, expectedCount, generation) ?: return
         if (messages.isEmpty() && expectedCount > 0) {
-            messages = loadCommentMessages(key, thread) ?: return
+            messages = loadCommentMessages(key, thread, expectedCount, generation) ?: return
         }
-        if (commentsFor != key) return
+        if (generation != commentsGeneration || commentsFor != key) return
         if (messages.isEmpty() && expectedCount > 0) {
             commentsState.value = MediaCommentsState.Failed(DomainError.Network)
             return
         }
-        val comments = mapComments(messages.take(COMMENTS_PAGE).reversed())
-        if (commentsFor != key) return
+        val comments = mapComments(messages.take(COMMENTS_MAX).reversed())
+        if (generation != commentsGeneration || commentsFor != key) return
         val count = maxOf(expectedCount, comments.size)
         if (count > 0 && overrides.value.replies[key] != count) {
             overrides.update { it.copy(replies = it.replies + (key to count)) }
         }
         commentsState.value =
-            if (comments.isEmpty()) MediaCommentsState.Empty else MediaCommentsState.Loaded(comments)
+            if (comments.isEmpty()) MediaCommentsState.Empty() else MediaCommentsState.Loaded(comments)
     }
 
     private suspend fun loadCommentMessages(
         key: FeedKey,
         thread: MessageThread,
+        expectedCount: Int = 0,
+        generation: Int = commentsGeneration,
     ): List<Message>? {
         val loaded = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
             messageRepository.loadNewest(thread.chatId, thread.topic)
         } ?: Outcome.Failure(DomainError.Network)
         if (loaded is Outcome.Failure) {
             ErrorToastGuard.silent("comment-load", loaded.error)
-            if (commentsFor == key) commentsState.value = MediaCommentsState.Failed(loaded.error)
+            if (generation == commentsGeneration && commentsFor == key) {
+                commentsState.value = MediaCommentsState.Failed(loaded.error)
+            }
             return null
         }
-        return messageRepository.history(thread.chatId, thread.topic).first().messages
+        // Bounded history read; older pages pulled up to COMMENTS_MAX instead of
+        // silently truncating every thread at one page.
+        var history = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
+            messageRepository.history(thread.chatId, thread.topic).first()
+        } ?: run {
+            if (generation == commentsGeneration && commentsFor == key) {
+                commentsState.value = MediaCommentsState.Failed(DomainError.Network)
+            }
+            return null
+        }
+        var pages = 0
+        while (!history.reachedStart && history.messages.size < minOf(expectedCount, COMMENTS_MAX) &&
+            pages < COMMENTS_MAX_PAGES
+        ) {
+            pages++
+            val older = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
+                messageRepository.loadOlder(thread.chatId, thread.topic)
+            } ?: break
+            if (older is Outcome.Failure) break
+            val next = withTimeoutOrNull(COMMENTS_LOAD_TIMEOUT_MILLIS) {
+                messageRepository.history(thread.chatId, thread.topic).first()
+            } ?: break
+            if (next.messages.size <= history.messages.size) {
+                history = next
+                break
+            }
+            history = next
+        }
+        return history.messages
     }
 
     /** The drawer's items for [messages]: names and avatars looked up, text and picture from the content. */
@@ -1102,20 +1181,39 @@ class VideoFeedViewModel internal constructor(
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val sent = messageRepository.sendText(
-                thread.chatId,
-                FormattedText(trimmed, persistentListOf()),
-                SendOptions(topic = thread.topic),
-            )
-            when (sent) {
-                is Outcome.Failure -> effectChannel.showError(sent.error, "user:comment-send")
-                is Outcome.Success -> {
-                    val base = overrides.value.replies[key]
-                        ?: feed.value.entries.firstOrNull { it.key == key }
-                            ?.message?.interactionInfo?.replyCount
-                        ?: 0
-                    overrides.update { it.copy(replies = it.replies + (key to base + 1)) }
-                    if (commentsFor == key) refreshComments(key, thread, expectedCount = base + 1)
+            commentsSendMutex.withLock {
+                val sent = messageRepository.sendText(
+                    thread.chatId,
+                    FormattedText(trimmed, persistentListOf()),
+                    SendOptions(topic = thread.topic),
+                )
+                when (sent) {
+                    is Outcome.Failure -> {
+                        effectChannel.showError(sent.error, "user:comment-send")
+                        if (commentsFor == key) {
+                            commentsState.update { state ->
+                                when (state) {
+                                    is MediaCommentsState.Loaded -> state.copy(
+                                        failedDraft = trimmed,
+                                        draftKey = state.draftKey + 1,
+                                    )
+                                    is MediaCommentsState.Empty -> state.copy(
+                                        failedDraft = trimmed,
+                                        draftKey = state.draftKey + 1,
+                                    )
+                                    else -> state
+                                }
+                            }
+                        }
+                    }
+                    is Outcome.Success -> {
+                        val base = overrides.value.replies[key]
+                            ?: feed.value.entries.firstOrNull { it.key == key }
+                                ?.message?.interactionInfo?.replyCount
+                            ?: 0
+                        overrides.update { it.copy(replies = it.replies + (key to base + 1)) }
+                        if (commentsFor == key) refreshComments(key, thread, expectedCount = base + 1)
+                    }
                 }
             }
         }
@@ -1156,7 +1254,12 @@ class VideoFeedViewModel internal constructor(
         const val PREFETCH_DISTANCE = 5
 
         const val COMMENTS_PAGE = 50
+        const val COMMENTS_MAX = 200
+        const val COMMENTS_MAX_PAGES = 4
         const val COMMENTS_LOAD_TIMEOUT_MILLIS = 15_000L
+        const val MAX_ENTRIES = 400
+        const val FOCUS_WINDOW = 3
+        const val FORWARD_DEBOUNCE_MILLIS = 800L
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

@@ -38,12 +38,13 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -59,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -219,8 +221,8 @@ internal fun VideoFeedScreen(
 ) {
     PingogramDarkTheme {
         val backdrop = rememberGlassBackdrop()
-        var moreOpen by remember { mutableStateOf(false) }
-        var modeMenuOpen by remember { mutableStateOf(false) }
+        var moreOpen by rememberSaveable { mutableStateOf(false) }
+        var modeMenuOpen by rememberSaveable { mutableStateOf(false) }
         // Stage 8.0 双指清屏 + 长按两侧调速锁定（与媒体抖音版共用覆盖层）。
         val immersive = rememberDouyinImmersiveState()
         val toastScope = rememberCoroutineScope()
@@ -241,11 +243,16 @@ internal fun VideoFeedScreen(
         // 都关了返回才由导航退刷视频流。
         val feedCommentsOpen = readyContent != null &&
             readyContent.comments !is MediaCommentsState.Closed
-        BackHandler(enabled = feedCommentsOpen || moreOpen || modeMenuOpen || immersive.clearScreen) {
+        BackHandler(
+            enabled = feedCommentsOpen || moreOpen || modeMenuOpen ||
+                immersive.clearScreen || immersive.clearSpeedsOpen,
+        ) {
             when {
                 feedCommentsOpen -> onEvent(MediaViewerEvent.CloseComments)
                 moreOpen -> moreOpen = false
                 modeMenuOpen -> modeMenuOpen = false
+                // R02: the clear-screen speed menu closes before clear-screen itself.
+                immersive.clearSpeedsOpen -> immersive.clearSpeedsOpen = false
                 else -> immersive.clearScreen = false
             }
         }
@@ -292,6 +299,8 @@ internal fun VideoFeedScreen(
                                 },
                                 onLongPress = { if (immersive.adjustingSpeed == null) moreOpen = true },
                                 videoSurface = videoSurface,
+                                clearScreen = immersive.clearScreen,
+                                clearExitedAtMillis = immersive.clearExitedAtMillis,
                             )
                         }
                         DouyinChrome(
@@ -319,7 +328,7 @@ internal fun VideoFeedScreen(
                             Icon(
                                 painter = painterResource(UiR.drawable.ic_favorite_filled),
                                 contentDescription = null,
-                                tint = Color(0xFFFE2C55),
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(96.dp),
                             )
                         }
@@ -375,6 +384,8 @@ private fun FeedPager(
     onDoubleTapHeart: () -> Unit,
     onLongPress: () -> Unit,
     videoSurface: @Composable (Modifier) -> Unit,
+    clearScreen: Boolean = false,
+    clearExitedAtMillis: Long = 0L,
 ) {
     val content = phase.content
     val currentItems by rememberUpdatedState(content.items)
@@ -388,8 +399,18 @@ private fun FeedPager(
     }
     // Reverse mode prepends older batches and shifts the current index by their size; move the pager with it
     // so the video on screen stays the same instead of jumping to whatever now sits at the old page.
+    // Only when the current item is the same one at a shifted index, and never while
+    // the user is swiping: otherwise the view model's index yanks the pager back
+    // from a swipe the user already made.
+    val currentItem = content.items.getOrNull(content.currentIndex)
+    val currentKey = currentItem?.let { "${it.chatId}_${it.messageId}" }
+    var lastKey by remember(state.session) { mutableStateOf(currentKey) }
     LaunchedEffect(pagerState, content.currentIndex, content.items.size) {
-        if (pagerState.settledPage != content.currentIndex) {
+        val sameItemShifted = currentKey != null && currentKey == lastKey
+        lastKey = currentKey
+        if (sameItemShifted && !pagerState.isScrollInProgress &&
+            pagerState.settledPage != content.currentIndex
+        ) {
             pagerState.scrollToPage(content.currentIndex)
         }
     }
@@ -405,17 +426,21 @@ private fun FeedPager(
     ) { page ->
         val item = content.items[page]
         val isCurrent = page == content.currentIndex
+        val tapSuppressed = clearScreen ||
+            (clearExitedAtMillis > 0L && System.currentTimeMillis() - clearExitedAtMillis < 400L)
         MediaPage(
             item = item,
             files = content.files,
-            playback = content.playback?.takeIf { isCurrent && it.messageId == item.messageId },
-            onTap = douyinPageTap(item, onEvent),
+            playback = content.playback?.takeIf {
+                isCurrent && it.messageId == item.messageId && it.chatId == item.chatId
+            },
+            onTap = if (tapSuppressed) ({}) else douyinPageTap(item, onEvent),
             onPlay = { onEvent(MediaViewerEvent.PlayPause) },
             onCancelStream = { onEvent(MediaViewerEvent.CancelStream) },
             videoSurface = videoSurface,
             sharesBounds = false,
-            onDoubleTap = onDoubleTapHeart.takeIf { isCurrent },
-            onLongPress = onLongPress.takeIf { isCurrent },
+            onDoubleTap = onDoubleTapHeart.takeIf { isCurrent && !clearScreen },
+            onLongPress = onLongPress.takeIf { isCurrent && !clearScreen },
         )
     }
 }
@@ -451,7 +476,7 @@ private fun FeedTopBar(
             Icon(
                 painter = painterResource(UiR.drawable.ic_arrow_back),
                 contentDescription = stringResource(R.string.media_back),
-                tint = Color.White,
+                tint = MaterialTheme.pingogramColors.onMediaOverlay,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -467,7 +492,7 @@ private fun FeedTopBar(
         ) {
             Text(
                 text = mode.label,
-                color = Color.White,
+                color = MaterialTheme.pingogramColors.onMediaOverlay,
                 style = douyinTextStyle(14.sp, FontWeight.Bold),
             )
         }
@@ -483,7 +508,7 @@ private fun FeedTopBar(
                 Icon(
                     painter = painterResource(UiR.drawable.ic_tune),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.pingogramColors.onMediaOverlay,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -592,8 +617,8 @@ private fun FeedLoadingCapsule(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-        Text("正在找视频…", color = Color.White, style = douyinTextStyle(14.sp, FontWeight.Bold))
+        LoadingIndicator(Modifier.size(18.dp), color = MaterialTheme.pingogramColors.onMediaOverlay)
+        Text("正在找视频…", color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(14.sp, FontWeight.Bold))
     }
 }
 
@@ -608,7 +633,7 @@ private fun FeedCapsule(
             .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.TopBar, sampling = GlassSampling.Half)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(text, color = Color.White, style = douyinTextStyle(13.sp, FontWeight.Bold))
+        Text(text, color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(13.sp, FontWeight.Bold))
     }
 }
 
@@ -631,14 +656,14 @@ private fun FeedMessageCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(text, color = Color.White, style = douyinTextStyle(15.sp, FontWeight.Bold))
+        Text(text, color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(15.sp, FontWeight.Bold))
         Box(
             Modifier
                 .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                 .clickable(role = Role.Button, onClickLabel = action) { onAction() }
                 .padding(horizontal = 22.dp, vertical = 9.dp),
         ) {
-            Text(action, color = Color.White, style = douyinTextStyle(14.sp, FontWeight.Bold))
+            Text(action, color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(14.sp, FontWeight.Bold))
         }
     }
 }

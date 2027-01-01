@@ -1,11 +1,11 @@
 package dev.kyralabs.pingogram.feature.profile.chatinfo
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +29,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.domain.model.ChatBoostStatus
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.spokenList
@@ -38,7 +41,6 @@ import dev.kyralabs.pingogram.feature.profile.ui.ProfileGroup
 import dev.kyralabs.pingogram.feature.profile.ui.ProfileRow
 import dev.kyralabs.pingogram.feature.profile.ui.ProfileSectionHeader
 import dev.kyralabs.pingogram.feature.profile.ui.profileRowColors
-import dev.kyralabs.pingogram.feature.profile.ui.profileRowContainerColor
 import java.text.NumberFormat
 
 /** The boosts page of a channel or supergroup: hoists its [ChatBoostViewModel]. [onBack] leaves it. */
@@ -112,7 +114,8 @@ private fun LevelSegment(status: ChatBoostStatus) {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(profileRowContainerColor(), shapes.shape)
+                    .clip(shapes.shape)
+                .canonicalGlass(shape = shapes.shape, tint = GlassTint.Row, sampling = GlassSampling.Half)
                     .semantics(mergeDescendants = true) {
                         contentDescription = spokenList(resources, listOf(level, boosts, next))
                         progressBarRangeInfo = ProgressBarRangeInfo(status.levelProgress, 0f..1f)

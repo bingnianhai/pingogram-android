@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.media.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
@@ -89,7 +90,7 @@ private fun SeekButton(
         shapes = IconButtonDefaults.shapes(),
         colors =
             IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = colors.mediaOverlay,
+                containerColor = Color.Transparent,
                 contentColor = colors.onMediaOverlay,
             ),
     ) {

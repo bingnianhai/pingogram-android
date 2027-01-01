@@ -50,16 +50,17 @@ class TdlibChatSettingsRepository
                 scope,
                 EMOJI_REACTION_UPDATES,
                 persistentListOf(),
-            ) { state, update ->
-                if (update is TdApi.UpdateActiveEmojiReactions) {
-                    update.emojis
-                        .orEmpty()
-                        .toList()
-                        .toImmutableList()
-                } else {
-                    state
-                }
-            }
+                reduce = { state, update ->
+                    if (update is TdApi.UpdateActiveEmojiReactions) {
+                        update.emojis
+                            .orEmpty()
+                            .toList()
+                            .toImmutableList()
+                    } else {
+                        state
+                    }
+                },
+            )
 
         override val activeReactions: Flow<ImmutableList<String>> = reactionStore.state
 

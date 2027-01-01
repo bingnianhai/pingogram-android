@@ -31,6 +31,8 @@ internal data class ProxyUiState(
     /** Always latency-sorted: reachable ascending, untested next, timed out last. */
     val nodes: List<ProxyNode> = emptyList(),
     val selectedName: String? = null,
+    /** [ProxyNode.identityKey] of the selection (names can repeat). */
+    val selectedKey: String? = null,
     val mode: ProxyMode = ProxyMode.APP_ONLY,
     val customApps: Set<String> = emptySet(),
     /** Per node name; a present key with a null value means the test timed out. */
@@ -49,7 +51,9 @@ internal data class ProxyUiState(
     val coreVersion: String? = null,
 ) {
     val phase: ProxyEngine.Phase get() = engineState?.phase ?: ProxyEngine.Phase.DISCONNECTED
-    val selectedNode: ProxyNode? get() = nodes.firstOrNull { it.name == selectedName }
+    val selectedNode: ProxyNode?
+        get() = nodes.firstOrNull { it.identityKey == selectedKey }
+            ?: nodes.firstOrNull { it.name == selectedName }
 }
 
 internal fun ProxyMode.label(): String = when (this) {
@@ -98,6 +102,12 @@ internal class ProxyViewModel
         /** A connect is waiting for the system VPN consent dialog's answer. */
         private var pendingConnect = false
 
+        /** Mode before a consent-pending switch, restored if consent is refused. */
+        private var pendingPreviousMode: ProxyMode? = null
+
+        /** Secrets of a cleared subscription, kept in memory so log export stays redacted. */
+        private var clearedSecrets: List<String> = emptyList()
+
         private var testJob: Job? = null
 
         /** Bumped when the node list is replaced, so a stale test round is discarded. */
@@ -108,9 +118,13 @@ internal class ProxyViewModel
                 savedUrl = saved.url
                 _state.update {
                     it.copy(
-                        url = saved.url,
+                        // Never refill the saved subscription URL into the
+                        // input: it carries the token and a screenshot of
+                        // this page would leak it. Empty means "saved".
+                        url = "",
                         nodes = sortedNodes(saved.nodes, saved.latencies),
                         selectedName = saved.selectedName,
+                        selectedKey = saved.selectedKey,
                         mode = saved.mode,
                         customApps = saved.customApps,
                         autoRestore = saved.autoRestore,
@@ -125,14 +139,21 @@ internal class ProxyViewModel
                         // Keep the highlight on the node the engine actually
                         // restored/connected, if it is in the list.
                         val runningName = engineState.nodeName
-                        val syncSelection = runningName != null &&
-                            runningName != current.selectedName &&
-                            current.nodes.any { it.name == runningName } &&
+                        val runningNode = current.nodes.firstOrNull {
+                            it.identityKey == engineState.nodeKey
+                        } ?: current.nodes.firstOrNull { it.name == runningName }
+                        val syncSelection = runningNode != null &&
+                            runningNode.identityKey != current.selectedKey &&
                             (engineState.phase == ProxyEngine.Phase.CONNECTED ||
                                 engineState.phase == ProxyEngine.Phase.CONNECTING)
                         current.copy(
                             engineState = engineState,
-                            selectedName = if (syncSelection) runningName else current.selectedName,
+                            selectedName = if (syncSelection) runningNode.name else current.selectedName,
+                            selectedKey = if (syncSelection) {
+                                runningNode.identityKey
+                            } else {
+                                current.selectedKey
+                            },
                         )
                     }
                 }
@@ -185,9 +206,10 @@ internal class ProxyViewModel
                 val before = _state.value
                 val wasConnected = before.phase == ProxyEngine.Phase.CONNECTED ||
                     before.phase == ProxyEngine.Phase.CONNECTING
-                val keptSelection = before.selectedName?.takeIf { name ->
-                    nodes.any { it.name == name }
+                val keptNode = before.selectedNode?.takeIf { old ->
+                    nodes.any { it.identityKey == old.identityKey }
                 }
+                val keptSelection = keptNode?.name
                 testJob?.cancel()
                 nodesGeneration++
                 savedUrl = url
@@ -196,6 +218,7 @@ internal class ProxyViewModel
                         importing = false,
                         nodes = nodes,
                         selectedName = keptSelection,
+                        selectedKey = keptNode?.identityKey,
                         latencies = emptyMap(),
                         testing = false,
                         testedCount = 0,
@@ -235,14 +258,16 @@ internal class ProxyViewModel
          */
         fun selectNode(node: ProxyNode): Intent? {
             val before = _state.value
-            if (node.name != before.selectedName) {
-                _state.update { it.copy(selectedName = node.name, error = null) }
+            if (node.identityKey != before.selectedKey) {
+                _state.update {
+                    it.copy(selectedName = node.name, selectedKey = node.identityKey, error = null)
+                }
                 persist()
                 ProxyLog.log("ui", "选中节点：${node.name}（${node.protocol}）")
             }
             val connected = before.phase == ProxyEngine.Phase.CONNECTED ||
                 before.phase == ProxyEngine.Phase.CONNECTING
-            val alreadyOnNode = connected && before.engineState?.nodeName == node.name
+            val alreadyOnNode = connected && before.engineState?.nodeKey == node.identityKey
             return if (connected && !alreadyOnNode) connect() else null
         }
 
@@ -250,6 +275,7 @@ internal class ProxyViewModel
         fun setMode(mode: ProxyMode): Intent? {
             val before = _state.value
             if (mode == before.mode) return null
+            pendingPreviousMode = before.mode
             _state.update { it.copy(mode = mode, error = null) }
             persist()
             ProxyLog.log("ui", "模式切换：${mode.label()}")
@@ -303,6 +329,7 @@ internal class ProxyViewModel
             if (current.mode != ProxyMode.APP_ONLY) {
                 engine.vpnPrepareIntent()?.let { intent ->
                     pendingConnect = true
+                    pendingPreviousMode = pendingPreviousMode ?: current.mode
                     ProxyLog.log("ui", "等待 VPN 授权（${current.mode.label()}模式）")
                     _state.update { it.copy(status = "等待 VPN 授权…", error = null) }
                     return intent
@@ -317,11 +344,20 @@ internal class ProxyViewModel
             pendingConnect = false
             if (!granted) {
                 ProxyLog.log("ui", "VPN 授权被拒绝，未连接")
+                // The mode was persisted before consent; put it back so the
+                // saved state matches what is actually running.
+                val revert = pendingPreviousMode
+                pendingPreviousMode = null
                 _state.update {
-                    it.copy(status = null, error = "VPN 授权被拒绝，未连接")
+                    it.copy(
+                        status = null, error = "VPN 授权被拒绝，未连接",
+                        mode = revert ?: it.mode,
+                    )
                 }
+                persist()
                 return
             }
+            pendingPreviousMode = null
             ProxyLog.log("ui", "VPN 授权已通过")
             // Re-read the selection: it is the source of truth, not a snapshot
             // taken before the consent dialog.
@@ -409,7 +445,7 @@ internal class ProxyViewModel
                                 _state.update {
                                     it.copy(testedCount = it.testedCount + 1)
                                 }
-                                node.name to latency
+                                node.identityKey to latency
                             }
                         }.awaitAll().toMap()
                     }
@@ -420,9 +456,9 @@ internal class ProxyViewModel
                 var autoSelected: ProxyNode? = null
                 _state.update { state ->
                     val sorted = sortedNodes(state.nodes, results)
-                    val fastest = sorted.firstOrNull { results[it.name] != null }
+                    val fastest = sorted.firstOrNull { results[it.identityKey] != null }
                     val phase = state.phase
-                    if (autoSelectFastest && state.selectedName == null &&
+                    if (autoSelectFastest && state.selectedKey == null &&
                         phase != ProxyEngine.Phase.CONNECTED &&
                         phase != ProxyEngine.Phase.CONNECTING
                     ) {
@@ -433,6 +469,7 @@ internal class ProxyViewModel
                         latencies = results,
                         testing = false,
                         selectedName = autoSelected?.name ?: state.selectedName,
+                        selectedKey = autoSelected?.identityKey ?: state.selectedKey,
                         status = buildString {
                             append("测速完成：$reachable/${nodes.size} 可达")
                             autoSelected?.let {
@@ -447,7 +484,7 @@ internal class ProxyViewModel
                 persist(latencies = results)
                 ProxyLog.log("ui", "测速完成：$reachable/${nodes.size} 可达")
                 autoSelected?.let {
-                    ProxyLog.log("ui", "自动选中最快节点：${it.name}（${results[it.name]}ms）")
+                    ProxyLog.log("ui", "自动选中最快节点：${it.name}（${results[it.identityKey]}ms）")
                 }
             }
         }
@@ -474,6 +511,7 @@ internal class ProxyViewModel
          * engine's own disconnect bookkeeping cannot resurrect the nodes.
          */
         fun clearSubscription() {
+            clearedSecrets = logExportSecrets()
             pendingConnect = false
             testJob?.cancel()
             nodesGeneration++
@@ -483,6 +521,7 @@ internal class ProxyViewModel
                 url = "",
                 nodes = emptyList(),
                 selectedName = null,
+                selectedKey = "",
                 mode = current.mode,
                 customApps = current.customApps,
                 connected = false,
@@ -493,6 +532,7 @@ internal class ProxyViewModel
                     url = "",
                     nodes = emptyList(),
                     selectedName = null,
+                    selectedKey = null,
                     latencies = emptyMap(),
                     testing = false,
                     testedCount = 0,
@@ -517,6 +557,7 @@ internal class ProxyViewModel
                         url = "",
                         nodes = emptyList(),
                         selectedName = null,
+                        selectedKey = "",
                         mode = latest.mode,
                         customApps = latest.customApps,
                         connected = false,
@@ -575,6 +616,7 @@ internal class ProxyViewModel
                     .getOrNull()
                     ?.let { collectJsonSecrets(it, secrets) }
             }
+            secrets += clearedSecrets
             return secrets.distinct()
         }
 
@@ -606,6 +648,7 @@ internal class ProxyViewModel
                 url = savedUrl,
                 nodes = current.nodes,
                 selectedName = current.selectedName,
+                selectedKey = current.selectedKey ?: "", 
                 mode = current.mode,
                 customApps = current.customApps,
                 connected = null,
@@ -631,12 +674,12 @@ internal class ProxyViewModel
                 compareBy(
                     { node: ProxyNode ->
                         when {
-                            latencies[node.name] != null -> 0
-                            node.name in latencies -> 2
+                            latencies[node.identityKey] != null -> 0
+                            node.identityKey in latencies -> 2
                             else -> 1
                         }
                     },
-                    { node: ProxyNode -> latencies[node.name] ?: Int.MAX_VALUE },
+                    { node: ProxyNode -> latencies[node.identityKey] ?: Int.MAX_VALUE },
                 ),
             )
         }

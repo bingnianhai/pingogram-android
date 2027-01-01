@@ -46,14 +46,12 @@ internal fun barEdgeInset(): Dp = MaterialTheme.spacing.windowMarginCompact - Ma
 @ReadOnlyComposable
 internal fun settingsGroupSpacing(): Dp = MaterialTheme.spacing.large
 
-/** The filled text fields: their container a settings row's, in every state. */
+/** The filled text fields: transparent containers; the glass text-field wrapper paints canonicalGlass. */
 @Composable
 internal fun settingsFieldColors(): TextFieldColors =
-    settingsRowContainerColor().let { container ->
-        TextFieldDefaults.colors(
-            focusedContainerColor = container,
-            unfocusedContainerColor = container,
-            disabledContainerColor = container,
-            errorContainerColor = container,
-        )
-    }
+    TextFieldDefaults.colors(
+        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+        disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+        errorContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+    )

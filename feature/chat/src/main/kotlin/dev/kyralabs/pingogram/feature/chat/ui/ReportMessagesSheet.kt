@@ -163,7 +163,7 @@ private fun ColumnScope.CommentStep(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = COMMENT_MAX_LINES),
         shape = TextFieldDefaults.roundedShape,
-        colors = TextFieldDefaults.tonalColors(),
+        colors = chatGlassFieldColors(),
     )
     Button(
         onClick = { onEvent(SelectionEvent.SendReportComment) },

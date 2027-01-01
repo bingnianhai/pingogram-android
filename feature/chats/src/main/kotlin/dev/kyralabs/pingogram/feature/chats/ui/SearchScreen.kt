@@ -74,7 +74,7 @@ import dev.kyralabs.pingogram.core.ui.preview.PingogramVariantPreviews
 import dev.kyralabs.pingogram.core.ui.text.bidiIsolated
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import dev.kyralabs.pingogram.feature.chats.R
 import dev.kyralabs.pingogram.feature.chats.ui.preview.SearchPreviewData
 import dev.kyralabs.pingogram.feature.chats.ui.preview.SearchPreviewStates
@@ -144,10 +144,10 @@ internal fun SearchScreen(
         }
     }
     Scaffold(
-        modifier = modifier.glassAuroraBackground(),
+        modifier = modifier.glassPageBackground(),
         topBar = {
-            // Opaque: the results scroll under the top bar, which the Scaffold places above them. A surfaceContainerLow
-            // block with extraLarge bottom corners over the results' surfaceContainer (`docs/DESIGN_SYSTEM.md` §13.4).
+            // The results scroll under the top bar, which the Scaffold places above them: a liquid-glass
+            // Panel block with extraLarge bottom corners (`docs/DESIGN_SYSTEM.md` §13.4).
             val headerShape = MaterialTheme.shapes.extraLarge.copy(topStart = ZeroCornerSize, topEnd = ZeroCornerSize)
             Column(Modifier.headerBackground(headerShape, MaterialTheme.spacing.small)) {
                 SearchHeader(
@@ -161,10 +161,14 @@ internal fun SearchScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-            // Stage 4.8: global wallpaper behind search too.
-            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
-        ),
+        // Stage 10.2: no alpha veil; transparent over the page
+        // background, AMOLED black opaque by choice.
+        containerColor =
+            if (dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack()) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                Color.Transparent
+            },
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
     ) { innerPadding ->
         HorizontalPager(

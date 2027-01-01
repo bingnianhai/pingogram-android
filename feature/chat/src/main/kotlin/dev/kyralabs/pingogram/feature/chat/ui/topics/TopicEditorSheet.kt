@@ -68,6 +68,7 @@ import dev.kyralabs.pingogram.core.ui.theme.rememberMorphShape
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
 /**
@@ -184,6 +185,7 @@ private fun NameRow(
             modifier = Modifier.semantics { contentDescription = preview },
         )
         TextField(
+            colors = chatGlassFieldColors(),
             value = editor.name,
             onValueChange = { onEvent(TopicEvent.NameChanged(it)) },
             modifier = Modifier.weight(1f),
@@ -202,7 +204,6 @@ private fun NameRow(
             keyboardActions = KeyboardActions { onEvent(TopicEvent.Save) },
             singleLine = true,
             shape = TextFieldDefaults.roundedShape,
-            colors = TextFieldDefaults.tonalColors(),
         )
     }
 }
@@ -344,7 +345,7 @@ internal fun DeleteTopicDialog(
         },
         icon = { Icon(painter = painterResource(UiR.drawable.ic_delete), contentDescription = null) },
         title = { Text(stringResource(R.string.topic_delete_title)) },
-        text = { Text(stringResource(R.string.topic_delete_body, deleting.name)) }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        text = { Text(stringResource(R.string.topic_delete_body, deleting.name)) })
 }
 
 /** The name of [this] color, under its chip and for screen readers. */

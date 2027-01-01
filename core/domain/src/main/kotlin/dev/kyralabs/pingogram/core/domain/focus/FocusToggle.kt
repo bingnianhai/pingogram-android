@@ -6,6 +6,7 @@ import dev.kyralabs.pingogram.core.common.time.WallClock
 import dev.kyralabs.pingogram.core.domain.model.FocusUntil
 import dev.kyralabs.pingogram.core.domain.model.ManualFocus
 import dev.kyralabs.pingogram.core.domain.repository.FocusRepository
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 
 /** What [FocusToggle.toggle] did. */
@@ -33,16 +34,20 @@ class FocusToggle(
     private val clock: WallClock,
 ) {
     suspend fun toggle(): FocusToggleResult {
-        val profiles = repository.profiles.first()
+        // One snapshot of all three (audit 2026-12-29 core low 5): reading them one by
+        // one could mix profiles of before a change with the manual state of after it.
+        val (profiles, manual, lastUsed) =
+            combine(repository.profiles, repository.manual, repository.lastUsedId) { p, m, l ->
+                Triple(p, m, l)
+            }.first()
         if (profiles.isEmpty()) return FocusToggleResult.NoProfiles
         val now = clock.now()
         val zone = clock.zone()
-        val active = FocusClock.active(profiles, repository.manual.first(), now, zone)
+        val active = FocusClock.active(profiles, manual, now, zone)
         val profileId =
             if (active != null) {
                 null
             } else {
-                val lastUsed = repository.lastUsedId.first()
                 (profiles.firstOrNull { it.id == lastUsed } ?: profiles.first()).id
             }
         val until =

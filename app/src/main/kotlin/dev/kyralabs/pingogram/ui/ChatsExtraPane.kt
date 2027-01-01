@@ -3,6 +3,8 @@ import dev.kyralabs.pingogram.core.ui.theme.pageEnter
 import dev.kyralabs.pingogram.core.ui.theme.pageExit
 import dev.kyralabs.pingogram.core.ui.theme.pagePopEnter
 import dev.kyralabs.pingogram.core.ui.theme.pagePopExit
+import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopEnter
+import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopExit
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -98,8 +100,8 @@ private fun ExtraPaneNavHost(
         exitTransition = { pageExit() },
         popEnterTransition = { pagePopEnter() },
         popExitTransition = { pagePopExit() },
-        predictivePopEnterTransition = { pagePopEnter() },
-        predictivePopExitTransition = { pagePopExit() },
+        predictivePopEnterTransition = { pagePredictivePopEnter() },
+        predictivePopExitTransition = { pagePredictivePopExit() },
     ) {
         profileScreen(
             onBack = back,

@@ -1,7 +1,7 @@
 @file:Suppress("TooManyFunctions") // One composable per part of the voice chat's screen.
 
 package dev.kyralabs.pingogram.feature.calls.ui
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
@@ -45,6 +45,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -121,7 +123,7 @@ fun GroupCallScreen(
     onShareLink: (String) -> Unit = {},
 ) {
     // A Surface, so text and icons take the window's content color.
-    Surface(modifier = modifier.fillMaxSize().glassAuroraBackground(), color = androidx.compose.ui.graphics.Color.Transparent) {
+    Surface(modifier = modifier.fillMaxSize().glassPageBackground(), color = androidx.compose.ui.graphics.Color.Transparent) {
         Box(Modifier.fillMaxSize()) {
             GroupCallContent(
                 state,
@@ -715,7 +717,7 @@ private fun ParticipantRow(
     }
 }
 
-/** "Add people": the add-person symbol in a `primaryContainer` circle where the avatars sit; opens the picker. */
+/** "Add people": the add-person symbol in a primary-container glass circle where the avatars sit; opens the picker. */
 @Composable
 internal fun AddPeopleRow(
     onClick: () -> Unit,
@@ -728,7 +730,7 @@ internal fun AddPeopleRow(
             Box(
                 Modifier
                     .size(MaterialTheme.sizes.avatarSmall)
-                    .background(colors.primaryContainer, CircleShape),
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.PrimaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

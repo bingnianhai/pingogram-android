@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -397,6 +398,8 @@ private fun SharedMediaItemMenu(
         }
     CompositionLocalProvider(LocalGlassFrosted provides true) {
         DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
+            // Separate popup window (glass H3): inner glass must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(index = 0, count = 1),
                 modifier =
@@ -422,6 +425,7 @@ private fun SharedMediaItemMenu(
                             ),
                     )
                 }
+            }
             }
         }
     }

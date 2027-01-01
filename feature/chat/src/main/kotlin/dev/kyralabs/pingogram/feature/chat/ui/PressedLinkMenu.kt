@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.round
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
@@ -81,9 +83,12 @@ internal fun PressedLinkMenu(
         }
         Box(Modifier.atWindowBounds(link.bounds) { container }) {
             DropdownMenuPopup(expanded = container != null, onDismissRequest = lift::closeLink) {
+                // Popup window: rows inside must not sample the activity recording.
+                CompositionLocalProvider(LocalGlassModalSurface provides true) {
                 LinkMenuGroup(link.url, maxWidth = menuWidth(link.bounds)) { event ->
                     lift.closeLink()
                     onEvent(event)
+                }
                 }
             }
         }

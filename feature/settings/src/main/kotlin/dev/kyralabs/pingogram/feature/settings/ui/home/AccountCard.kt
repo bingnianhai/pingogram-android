@@ -1,7 +1,5 @@
 package dev.kyralabs.pingogram.feature.settings.ui.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -20,6 +17,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +38,7 @@ import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.Avatar
 import dev.kyralabs.pingogram.core.ui.component.AvatarShape
 import dev.kyralabs.pingogram.core.ui.component.LocalIsDemo
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassIconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialBadge as Badge
@@ -116,7 +115,7 @@ internal fun AccountCard(
                 if (account.isPremium && !LocalIsDemo.current) {
                     AccountLabel(
                         text = stringResource(R.string.settings_account_premium),
-                        container = colors.tertiaryContainer,
+                        tint = GlassTint.TertiaryContainer,
                         content = colors.onTertiaryContainer,
                         modifier = Modifier.padding(vertical = spacing.extraSmall),
                     )
@@ -124,7 +123,7 @@ internal fun AccountCard(
                 if (LocalIsDemo.current) {
                     AccountLabel(
                         text = stringResource(R.string.settings_account_demo),
-                        container = colors.onPrimaryContainer,
+                        tint = GlassTint.Primary,
                         content = colors.primaryContainer,
                         modifier = Modifier.padding(top = spacing.extraSmall),
                     )
@@ -158,8 +157,7 @@ private fun CardAvatar(account: AccountUiModel) {
                 Modifier
                     .align(Alignment.BottomEnd)
                     .size(sizes.avatarBadge)
-                    .background(colors.tertiaryContainer, CircleShape)
-                    .border(sizes.avatarRing, colors.primaryContainer, CircleShape)
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.TertiaryContainer, sampling = GlassSampling.Half)
                     .padding((sizes.avatarBadge - sizes.badgeIcon) / 2),
             tint = colors.onTertiaryContainer,
         )
@@ -240,7 +238,7 @@ private fun EditProfileButton(
         shape = GlassRowShape,
         tint = GlassTint.Primary,
         contentColor = colors.onPrimary,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.large, vertical = MaterialTheme.spacing.small),
     ) {
         Text(
             text = stringResource(R.string.settings_edit_profile_button),
@@ -263,7 +261,7 @@ private fun QrCodeButton(
         modifier = modifier,
         shape = GlassRowShape,
         tint = GlassTint.Selected,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.large, vertical = MaterialTheme.spacing.small),
     ) {
         Text(
             text = stringResource(R.string.settings_home_qr_code),
@@ -292,7 +290,10 @@ private fun SwitchAccountButton(switcher: AccountSwitcher) {
             )
         }
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // Separate popup window (glass H3): inner glass must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             AccountMenuItems(switcher, onDone = { expanded = false })
+            }
         }
     }
 }

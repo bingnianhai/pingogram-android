@@ -115,6 +115,8 @@ sealed interface GifTab {
         val saved: ImmutableList<Animation>,
         val canSearch: Boolean,
         val search: GifSearch? = null,
+        /** Why removing a saved GIF was refused, shown over the grid; null once one is removed. */
+        val removeError: DomainError? = null,
     ) : GifTab
 }
 

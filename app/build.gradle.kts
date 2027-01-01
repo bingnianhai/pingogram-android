@@ -45,6 +45,14 @@ android {
 
     buildTypes {
         debug {
+            // WARNING (distribution): this build type is signed with the
+            // committed, public debug keystore (see
+            // AndroidApplicationConventionPlugin.configureSigning). Anyone
+            // can sign a same-package APK that Android accepts as an update
+            // keeping all data. It is the daily-driver build only until the
+            // owner decides the formal signing/package-name question;
+            // release builds never fall back to this key (they fail without
+            // configured release signing). Do not widen its distribution.
             applicationIdSuffix = ".debug"
             // Stage 3.2 perf (owner: 120 Hz stutter everywhere): the owner
             // daily-drives this build, and a debuggable, unminified Compose

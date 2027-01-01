@@ -35,15 +35,21 @@ class TdlibReactionNotificationRepository
     ) : ReactionNotificationRepository,
         TdlibUpdateCache {
         private val store =
-            UpdateStore<Announced>(client, scope, REACTION_NOTIFICATION_UPDATES, Announced(null)) { state, update ->
-                if (update is TdApi.UpdateReactionNotificationSettings) {
-                    Announced(
-                        update.notificationSettings,
-                    )
-                } else {
-                    state
-                }
-            }
+            UpdateStore<Announced>(
+                client,
+                scope,
+                REACTION_NOTIFICATION_UPDATES,
+                Announced(null),
+                reduce = { state, update ->
+                    if (update is TdApi.UpdateReactionNotificationSettings) {
+                        Announced(
+                            update.notificationSettings,
+                        )
+                    } else {
+                        state
+                    }
+                },
+            )
 
         override val settings: StateFlow<ReactionNotificationSettings?> =
             store.state

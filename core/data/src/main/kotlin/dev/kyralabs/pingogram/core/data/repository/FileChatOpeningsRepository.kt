@@ -78,12 +78,19 @@ class FileChatOpeningsRepository internal constructor(
 
     /** Serializes reading, writing and deleting the file. */
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
         client.updateRouter(scope).onUpdates(setOf(TdApi.UpdateAuthorizationState::class)) { update ->
             val state = (update as TdApi.UpdateAuthorizationState).authorizationState
-            if (state is TdApi.AuthorizationStateLoggingOut) scope.launch { clear() }
+            if (state is TdApi.AuthorizationStateLoggingOut) {
+                // Not null: null would make the next load read the old session's file back.
+                val epoch = sessionClear.sessionEnded {
+                    all.value = ChatOpenings(since = clock.now().truncatedTo(ChronoUnit.SECONDS))
+                }
+                scope.launch { clear(epoch) }
+            }
         }
     }
 
@@ -95,12 +102,13 @@ class FileChatOpeningsRepository internal constructor(
 
     override suspend fun markOpened(chatId: Long): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val current = loadLocked()
             val now = clock.now().truncatedTo(ChronoUnit.SECONDS)
             val next = current.copy(lastOpened = (current.lastOpened - chatId + (chatId to now)).kept())
-            all.value = next
             try {
                 write(next)
+                all.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Opening not saved: ${error.message}"))
@@ -122,8 +130,9 @@ class FileChatOpeningsRepository internal constructor(
         return openings
     }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             all.value = null
             withContext(io) { file?.delete() }
         }

@@ -40,6 +40,9 @@ class ProxyVpnService : VpnService() {
     @Volatile private var tunPfd: ParcelFileDescriptor? = null
     @Volatile private var revoked = false
 
+    /** True once the engine started this service for a connection. */
+    @Volatile private var engineStarted = false
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -55,6 +58,13 @@ class ProxyVpnService : VpnService() {
         startForegroundWithNotification()
         val callback = pendingStart
         pendingStart = null
+        if (callback == null && engineStarted) {
+            // A repeat start (always-on VPN, sticky restart) while the
+            // engine's connection is up: stopping here killed the TUN
+            // under a running core and the UI kept saying connected.
+            ProxyLog.log("vpn", "VPN 服务重复启动且连接运行中，保持运行")
+            return START_NOT_STICKY
+        }
         if (callback == null) {
             // Stage 7.5: nobody asked for this start — a sticky restart
             // after the process was killed, or the system's always-on
@@ -69,6 +79,7 @@ class ProxyVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        engineStarted = true
         ProxyLog.log("vpn", "VPN 服务已前台运行，通知引擎启动核心")
         runCatching { callback(this) }
             .onFailure { ProxyLog.log("vpn", "引擎启动回调异常：${it.message ?: it.javaClass.simpleName}") }
@@ -77,6 +88,7 @@ class ProxyVpnService : VpnService() {
 
     override fun onRevoke() {
         revoked = true
+        engineStarted = false
         ProxyLog.log("vpn", "VPN 被系统收回（其他 VPN 接管或用户在系统设置关闭）")
         closeTun()
         runCatching { onRevoked?.invoke() }
@@ -95,6 +107,7 @@ class ProxyVpnService : VpnService() {
 
     /** Engine-initiated shutdown: drop the TUN, leave foreground, stop. */
     internal fun shutdown() {
+        engineStarted = false
         closeTun()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -115,9 +128,10 @@ class ProxyVpnService : VpnService() {
      * degrade to a logged skip, not a dead connection.
      */
     internal fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Int {
+        // Fail closed: guessing TUN parameters from unparseable options
+        // can capture the wrong apps or route direct while claiming proxy.
         val options = runCatching { JSONObject(singTunOptionsJson) }.getOrElse {
-            ProxyLog.log("vpn", "tun 选项 JSON 解析失败，使用默认参数：${it.message}")
-            JSONObject()
+            throw IllegalStateException("tun 选项解析失败，已拒绝建立 TUN：${it.message}")
         }
         // Platform options (currently unused) are accepted and ignored.
         runCatching { JSONObject(tunPlatformOptionsJson) }
@@ -141,11 +155,7 @@ class ProxyVpnService : VpnService() {
         addAddresses(options.optAnyArray("inet4_address", "Inet4Address"))
         addAddresses(options.optAnyArray("inet6_address", "Inet6Address"))
         if (!hasV4 && !hasV6) addAddresses(options.optAnyArray("address", "Address"))
-        if (!hasV4 && !hasV6) {
-            ProxyLog.log("vpn", "tun 选项无接口地址，使用默认 172.19.0.1/30")
-            runCatching { builder.addAddress("172.19.0.1", 30) }
-            hasV4 = true
-        }
+        check(hasV4 || hasV6) { "tun 选项无接口地址，已拒绝建立 TUN" }
 
         val autoRoute = options.optAnyBoolean("auto_route", "AutoRoute")
         val routeAddress = options.optAnyArray("route_address", "RouteAddress")
@@ -159,9 +169,20 @@ class ProxyVpnService : VpnService() {
             }
         }
         if (autoRoute && routesAdded == 0) {
-            if (hasV4) runCatching { builder.addRoute("0.0.0.0", 0) }
-            if (hasV6) runCatching { builder.addRoute("::", 0) }
+            if (hasV4) {
+                check(runCatching { builder.addRoute("0.0.0.0", 0) }.isSuccess) {
+                    "TUN 默认路由添加失败，已拒绝建立"
+                }
+                routesAdded++
+            }
+            if (hasV6) {
+                check(runCatching { builder.addRoute("::", 0) }.isSuccess) {
+                    "TUN IPv6 默认路由添加失败，已拒绝建立"
+                }
+                routesAdded++
+            }
         }
+        check(!autoRoute || routesAdded > 0) { "TUN 无路由，已拒绝建立（避免直连泄漏）" }
 
         val routeExclude = options.optAnyArray("route_exclude_address", "RouteExcludeAddress")
         if (routeExclude != null && routeExclude.length() > 0) {
@@ -182,7 +203,9 @@ class ProxyVpnService : VpnService() {
         // DNS of TUN-captured apps is hijacked by the core (hijack-dns) and
         // answered through the node; this server address is what apps send
         // their queries to, so it must exist inside the TUN routing.
-        builder.addDnsServer("1.1.1.1")
+        check(runCatching { builder.addDnsServer("1.1.1.1") }.isSuccess) {
+            "TUN DNS 设置失败，已拒绝建立"
+        }
 
         val include = stringList(options.optAnyArray("include_package", "IncludePackage"))
         val exclude = stringList(options.optAnyArray("exclude_package", "ExcludePackage"))
@@ -196,6 +219,9 @@ class ProxyVpnService : VpnService() {
                     ProxyLog.log("vpn", "include 应用不存在，已跳过：$packageName")
                 }
             }
+            // Every ticked app gone (uninstalled) must not fall back to
+            // capturing everything: refuse the TUN outright.
+            check(added > 0) { "勾选的应用都不存在，已拒绝建立 TUN（不会改为代理全部应用）" }
             ProxyLog.log("vpn", "TUN 仅代理 $added 个勾选应用")
         } else if (exclude.isNotEmpty()) {
             var added = 0
@@ -207,6 +233,7 @@ class ProxyVpnService : VpnService() {
                     ProxyLog.log("vpn", "exclude 应用不存在，已跳过：$packageName")
                 }
             }
+            check(added > 0) { "TUN 排除列表全部失效，已拒绝建立（避免核心回环）" }
             ProxyLog.log("vpn", "TUN 代理全部应用（排除 $added 个）")
         } else {
             ProxyLog.log("vpn", "TUN 代理全部应用")
@@ -319,6 +346,11 @@ class ProxyVpnService : VpnService() {
         var onRevoked: (() -> Unit)? = null
 
         fun start(context: Context, onReady: (ProxyVpnService) -> Unit) {
+            instance?.takeIf { it.engineStarted }?.let { running ->
+                ProxyLog.log("vpn", "VPN 服务已在运行，直接通知引擎")
+                onReady(running)
+                return
+            }
             pendingStart = onReady
             ProxyLog.log("vpn", "请求启动 VPN 服务")
             ContextCompat.startForegroundService(

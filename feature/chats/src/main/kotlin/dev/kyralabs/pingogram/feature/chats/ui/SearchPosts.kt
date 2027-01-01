@@ -1,10 +1,10 @@
 package dev.kyralabs.pingogram.feature.chats.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -21,6 +21,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.text.UiText
 import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -47,9 +50,11 @@ internal fun PostsPromptCard(
     Column(
         modifier =
             modifier
-                .background(
-                    ListItemDefaults.segmentedColors().containerColor,
-                    ListItemDefaults.segmentedShapes(0, 1).shape,
+                .clip(ListItemDefaults.segmentedShapes(0, 1).shape)
+                .canonicalGlass(
+                    shape = ListItemDefaults.segmentedShapes(0, 1).shape,
+                    tint = GlassTint.Card,
+                    sampling = GlassSampling.Half,
                 ).padding(spacing.large),
         verticalArrangement = Arrangement.spacedBy(spacing.small),
     ) {

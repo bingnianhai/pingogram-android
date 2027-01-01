@@ -1,7 +1,9 @@
 package dev.kyralabs.pingogram.feature.settings.ui.folders.invite
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,13 +72,12 @@ private fun FolderInviteChatRow(
 ) {
     val picked = onToggle != null && chat.picked
     val shape = if (picked) MaterialTheme.shapes.large else MaterialTheme.shapes.extraSmall
-    val container = if (picked) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    val tint = if (picked) GlassTint.SelectedStrong else GlassTint.Transparent
     val row =
         Modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.spacing.small)
-            .clip(shape)
-            .background(container)
+            .canonicalGlass(shape = shape, tint = tint, sampling = GlassSampling.Half)
     ListItem(
         modifier =
             if (onToggle != null) {

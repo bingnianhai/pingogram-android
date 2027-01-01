@@ -1,11 +1,13 @@
 package dev.kyralabs.pingogram.feature.settings.ui.stickers.create
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -282,8 +284,7 @@ private fun ColumnScope.PublishedStep(
             modifier =
                 Modifier
                     .size(MaterialTheme.sizes.avatarLarge)
-                    .clip(MaterialShapes.Sunny.toShape())
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .canonicalGlass(shape = MaterialShapes.Sunny.toShape(), tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Half),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

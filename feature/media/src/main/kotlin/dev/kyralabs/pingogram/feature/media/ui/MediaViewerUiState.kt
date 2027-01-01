@@ -238,12 +238,21 @@ sealed interface MediaCommentsState {
         val error: DomainError,
     ) : MediaCommentsState
 
-    /** Comments are open and nobody has written one yet: the first is there for the taking. */
-    data object Empty : MediaCommentsState
+    /**
+     * Comments are open and nobody has written one yet: the first is there for the taking.
+     * [failedDraft] is a comment whose send failed, handed back to the input (with
+     * [draftKey] bumped) so the typed text is not lost.
+     */
+    data class Empty(
+        val failedDraft: String? = null,
+        val draftKey: Int = 0,
+    ) : MediaCommentsState
 
     /** The comments, oldest first; the newest page of them where there are more than a page. */
     data class Loaded(
         val comments: ImmutableList<MediaCommentItem>,
+        val failedDraft: String? = null,
+        val draftKey: Int = 0,
     ) : MediaCommentsState
 }
 
@@ -327,6 +336,8 @@ data class MediaCount(
 @Stable
 data class VideoPlayback(
     val messageId: Long,
+    /** The chat [messageId] belongs to; message ids alone repeat across chats (feed). */
+    val chatId: Long = 0L,
     val isPlaying: Boolean,
     val showsFrame: Boolean,
     val progress: () -> Float,

@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.auth.ui
 
 import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -174,7 +176,7 @@ private fun QrInstruction(
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier =
                 Modifier
-                    .background(MaterialTheme.colorScheme.secondaryContainer, MaterialShapes.Cookie6Sided.toShape())
+                    .canonicalGlass(shape = MaterialShapes.Cookie6Sided.toShape(), tint = GlassTint.Selected)
                     .squareAroundContent()
                     .padding(MaterialTheme.spacing.small),
         )

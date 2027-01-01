@@ -23,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
@@ -30,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
@@ -148,20 +149,17 @@ internal fun AuthHeadlineBadge(
     val error = animateFloatAsState(if (isError) 1f else 0f, motion.defaultEffectsSpec(), label = "BadgeError")
     val iconPainter = painterResource(icon)
     val errorPainter = painterResource(UiR.drawable.ic_error)
-    val container = colors.primaryContainer
     val onContainer = colors.onPrimaryContainer
-    val errorContainer = colors.errorContainer
     val onErrorContainer = colors.onErrorContainer
     Box(
         modifier =
             modifier
                 .size(MaterialTheme.sizes.headlineBadge)
-                .drawBehind {
+                .canonicalGlass(
+                    shape = badgeShape,
+                    tint = if (isError) GlassTint.Error else GlassTint.PrimaryContainer,
+                ).drawBehind {
                     val progress = error.value
-                    drawOutline(
-                        outline = badgeShape.createOutline(size, layoutDirection, this),
-                        color = lerp(container, errorContainer, progress),
-                    )
                     val iconSize = size * BADGE_ICON_FRACTION
                     translate((size.width - iconSize.width) / 2, (size.height - iconSize.height) / 2) {
                         if (progress < 1f) {

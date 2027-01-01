@@ -39,6 +39,7 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 /**
  * A bookmark's card (the owner's board 34b), a filled `Card` on `surfaceContainerLow` with `large` corners: the chat's
@@ -171,7 +172,11 @@ private fun TagPills(item: BookmarkItem) {
             Row(
                 modifier =
                     Modifier
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                        .chatGlass(
+                            shape = CircleShape,
+                            tint = GlassTint.SurfaceHighest,
+                            sampling = GlassSampling.Fallback,
+                        )
                         .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
                 verticalAlignment = Alignment.CenterVertically,

@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -174,7 +173,7 @@ private fun MiniMap(zoom: ZoomState) {
     Box(
         Modifier
             .size(width, height)
-            .background(onOverlay.copy(alpha = MAP_ALPHA), corner)
+            .canonicalGlass(shape = corner, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
             .drawBehind {
                 val current = zoom.bounds ?: return@drawBehind
                 val part = visiblePart(current, zoom.zoom)
@@ -199,4 +198,3 @@ private const val LEVEL_SHOWN_MILLIS = 1_500L
 private const val TENTHS = 10
 
 /** How strongly the mini-map shows the whole photo. */
-private const val MAP_ALPHA = 0.16f

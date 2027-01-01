@@ -50,7 +50,6 @@ fun FullTextDialog(
                 Text(text = text, style = MaterialTheme.typography.bodyMedium.userContent)
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
     )
 }
 

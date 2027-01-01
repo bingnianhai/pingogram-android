@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.Avatar
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialBadge as Badge
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialListItem as ListItem
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
@@ -45,6 +47,7 @@ import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.text.spokenList
 import dev.kyralabs.pingogram.core.ui.text.userContent
 import dev.kyralabs.pingogram.core.ui.theme.sizes
+import dev.kyralabs.pingogram.core.ui.theme.unreadBadgeColors
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.insetContentPadding
@@ -92,7 +95,6 @@ internal fun DirectMessageRowItem(
             colors =
                 if (menuOpen) {
                     colors.copy(
-                        containerColor = colors.selectedContainerColor,
                         contentColor = colors.selectedContentColor,
                         supportingContentColor = colors.selectedSupportingContentColor,
                         trailingContentColor = colors.selectedTrailingContentColor,
@@ -101,6 +103,8 @@ internal fun DirectMessageRowItem(
                     colors
                 },
             shapes = if (menuOpen) shapes.copy(shape = shapes.selectedShape) else shapes,
+            // Stage 10.2: menu-open state is the selected glass tint.
+            glassTint = if (menuOpen) GlassTint.SelectedStrong else GlassTint.ChatRow,
             contentPadding = insetContentPadding(insets),
             leadingContent = {
                 Avatar(
@@ -127,6 +131,8 @@ internal fun DirectMessageRowItem(
             RowName(row, name)
         }
         DropdownMenuPopup(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = 0, count = 1).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                 DropdownMenuItem(
                     onClick = {
@@ -145,6 +151,7 @@ internal fun DirectMessageRowItem(
                     },
                     colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                 )
+            }
             }
         }
     }
@@ -201,13 +208,16 @@ private fun RowMeta(row: DirectRow) {
                 color = with(MaterialTheme.colorScheme) { if (row.isUnread) primary else onSurfaceVariant },
             )
         }
+        val badge = MaterialTheme.colorScheme.unreadBadgeColors(muted = false)
         when {
             row.unreadCount > 0 -> {
-                Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(row.unreadCount.toString()) }
+                Badge(containerColor = badge.container, contentColor = badge.content) {
+                    Text(row.unreadCount.toString())
+                }
             }
 
             row.isUnread -> {
-                Badge(containerColor = MaterialTheme.colorScheme.primary)
+                Badge(containerColor = badge.container, contentColor = badge.content)
             }
         }
     }

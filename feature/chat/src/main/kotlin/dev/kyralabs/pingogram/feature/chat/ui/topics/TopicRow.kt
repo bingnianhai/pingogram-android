@@ -44,6 +44,7 @@ import dev.kyralabs.pingogram.feature.chat.ui.insetContentPadding
 import dev.kyralabs.pingogram.feature.chat.ui.senderPreview
 import dev.kyralabs.pingogram.feature.chat.ui.sheetRowInsets
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 
 /**
  * One topic (`docs/DESIGN_SYSTEM.md` §6): Material's two-line list item inset in the sheet like the chat list's rows,
@@ -87,6 +88,9 @@ internal fun TopicRowItem(
                     if (actions.isNotEmpty()) customActions = actions
                 },
             colors = rowColors(dragged = dragged, raised = menuOpen),
+            // Stage 10.2: the raised/dragged state is the selected glass
+            // tint itself, not a flat selected container over the row.
+            glassTint = if (dragged || menuOpen) GlassTint.SelectedStrong else GlassTint.ChatRow,
             shapes = rowShapes(dragged = dragged, raised = menuOpen),
             contentPadding = insetContentPadding(insets),
             leadingContent = { TopicIconBadge(topic.icon, onSelection = menuOpen) },
@@ -214,7 +218,6 @@ private fun rowShapes(
 /** The list item's dragged colors in place of its resting ones, so a dragged row never shows the rows below it. */
 private fun ListItemColors.dragged(): ListItemColors =
     copy(
-        containerColor = draggedContainerColor,
         contentColor = draggedContentColor,
         leadingContentColor = draggedLeadingContentColor,
         trailingContentColor = draggedTrailingContentColor,
@@ -224,7 +227,6 @@ private fun ListItemColors.dragged(): ListItemColors =
 /** The list item's selected colors in place of its resting ones, as a row whose menu is open shows them. */
 private fun ListItemColors.selected(): ListItemColors =
     copy(
-        containerColor = selectedContainerColor,
         contentColor = selectedContentColor,
         leadingContentColor = selectedLeadingContentColor,
         trailingContentColor = selectedTrailingContentColor,

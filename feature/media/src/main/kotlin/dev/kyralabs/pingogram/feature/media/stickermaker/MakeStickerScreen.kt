@@ -85,6 +85,7 @@ internal fun MakeStickerScreen(
 ) {
     Scaffold(
         modifier = modifier,
+        containerColor = Color.Transparent,
         topBar = { MakeStickerTopBar(state, onEvent, onClose) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->

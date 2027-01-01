@@ -96,16 +96,35 @@ class LinkViewModel
             resolving.value = true
             job =
                 viewModelScope.launch {
-                    val effect = effectOf(link, fromOutside)
-                    resolving.value = false
-                    effectChannel.send(effect)
+                    try {
+                        val effect = effectOf(link, fromOutside)
+                        effectChannel.send(effect)
+                    } catch (error: Exception) {
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        effectChannel.send(
+                            LinkEffect.Notice(
+                                LinkNotice.Failed(
+                                    dev.kyralabs.pingogram.core.common.result.DomainError.Unknown(
+                                        code = 0,
+                                        message = error.message ?: error.javaClass.simpleName,
+                                    ),
+                                ),
+                            ),
+                        )
+                    } finally {
+                        resolving.value = false
+                    }
                 }
         }
 
         override fun show(target: LinkTarget) {
             job?.cancel()
             resolving.value = false
-            job = viewModelScope.launch { effectChannel.send(effectOf(target, fromOutside = false)) }
+            job =
+                viewModelScope.launch {
+                    runCatching { effectOf(target, fromOutside = false) }
+                        .onSuccess { effectChannel.send(it) }
+                }
         }
 
         override fun cancel() {

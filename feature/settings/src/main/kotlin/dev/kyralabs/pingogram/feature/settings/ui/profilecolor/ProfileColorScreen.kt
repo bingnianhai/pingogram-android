@@ -275,7 +275,7 @@ private fun PremiumColors(state: ProfileColorUiState.Content) {
                                     Modifier
                                         .align(Alignment.BottomEnd)
                                         .size(MaterialTheme.sizes.avatarBadge)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                                        .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half)
                                         .padding(MaterialTheme.spacing.extraSmall),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

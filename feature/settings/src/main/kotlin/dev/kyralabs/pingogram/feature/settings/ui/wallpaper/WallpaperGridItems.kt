@@ -1,8 +1,10 @@
 package dev.kyralabs.pingogram.feature.settings.ui.wallpaper
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -177,7 +179,6 @@ private fun Thumbnail(
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     val haptics = LocalHapticFeedback.current
-    val outline = if (selected) colors.primary else colors.outlineVariant
     Box(
         modifier =
             Modifier
@@ -189,7 +190,7 @@ private fun Thumbnail(
                     onClick()
                 }.semantics { contentDescription = name }
                 .background(background)
-                .border(MaterialTheme.sizes.selectedCardOutline, outline, shape),
+                .then(if (selected) Modifier.canonicalGlass(shape = shape, tint = GlassTint.Selected, sampling = GlassSampling.Half) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         content()

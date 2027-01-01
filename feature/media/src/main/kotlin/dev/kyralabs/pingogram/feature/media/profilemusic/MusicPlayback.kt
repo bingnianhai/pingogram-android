@@ -34,18 +34,35 @@ internal class MusicPlayback(
     /** Stage 8.9: how the playlist advances, shared with the chat music player. */
     var mode: MusicPlayMode = MusicPlayMode.ListLoop
 
+    /** Consecutive playback errors; a whole playlist failing stops instead of looping. */
+    private var errorStreak = 0
+
     init {
         player.listener =
             object : VideoPlayer.Listener {
-                override fun onPlayingChanged(isPlaying: Boolean) = setPlaying(isPlaying)
+                override fun onPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying) errorStreak = 0
+                    setPlaying(isPlaying)
+                }
 
                 override fun onFirstFrame() = Unit
 
-                override fun onEnded() = playNextOrStop()
+                override fun onEnded() {
+                    errorStreak = 0
+                    playNextOrStop()
+                }
 
                 override fun onError() {
-                    empty()
-                    state.updateContent { it.copy(isPlaying = false, cannotPlay = true) }
+                    // One bad song does not stop the playlist: skip to the next,
+                    // unless every song has now failed in a row.
+                    errorStreak++
+                    val tracks = state.content()?.tracks.orEmpty()
+                    if (tracks.size > 1 && errorStreak < tracks.size) {
+                        advance(forward = true, ended = false)
+                    } else {
+                        empty()
+                        state.updateContent { it.copy(isPlaying = false, cannotPlay = true) }
+                    }
                 }
             }
     }
@@ -83,18 +100,20 @@ internal class MusicPlayback(
     ) {
         val content = state.content()?.takeIf { it.tracks.isNotEmpty() } ?: return
         val size = content.tracks.size
+        // The playlist may have shrunk under the shown index; clamp before stepping.
+        val current = content.current.coerceIn(0, size - 1)
         val index =
             when {
-                ended && mode == MusicPlayMode.SingleLoop -> content.current
+                ended && mode == MusicPlayMode.SingleLoop -> current
                 mode == MusicPlayMode.Shuffle && size > 1 -> {
-                    var pick = content.current
-                    while (pick == content.current) pick = content.tracks.indices.random()
+                    var pick = current
+                    while (pick == current) pick = content.tracks.indices.random()
                     pick
                 }
                 mode == MusicPlayMode.Reverse -> {
-                    if (forward) (content.current - 1).mod(size) else (content.current + 1).mod(size)
+                    if (forward) (current - 1).mod(size) else (current + 1).mod(size)
                 }
-                else -> if (forward) (content.current + 1).mod(size) else (content.current - 1).mod(size)
+                else -> if (forward) (current + 1).mod(size) else (current - 1).mod(size)
             }
         play(index)
     }

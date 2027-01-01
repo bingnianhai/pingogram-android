@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.media.storypost
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,7 +11,6 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,7 +87,7 @@ internal fun NewStoryScreen(
         topBar = { NewStoryTopBar(state.items.size, onClose = { onEvent(NewStoryEvent.Close) }) },
         bottomBar = { NewStoryActions(state, hasCamera, onEvent) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = Color.Transparent,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             NewStoryBody(state, onEvent, Modifier.widthIn(max = MaterialTheme.sizes.contentMaxWidth))
@@ -117,7 +117,7 @@ private fun NewStoryTopBar(
             }
         },
         actions = { if (count > 0) SelectedCount(count) },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
     )
 }
 
@@ -174,7 +174,7 @@ private fun ShownItem(
         modifier =
             modifier
                 .clip(MaterialTheme.shapes.extraLarge)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Panel, sampling = GlassSampling.Half),
         contentKey = { it?.key },
         label = "shownItem",
     ) { shown ->

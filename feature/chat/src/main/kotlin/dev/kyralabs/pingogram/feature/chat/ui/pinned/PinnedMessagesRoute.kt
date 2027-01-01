@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.ChatEvent
 import dev.kyralabs.pingogram.feature.chat.ui.DeleteMessagesAlert
 import dev.kyralabs.pingogram.feature.chat.ui.FileNameDialog
+import dev.kyralabs.pingogram.feature.chat.ui.LocalIdentityEditorViewModel
 import dev.kyralabs.pingogram.feature.chat.ui.OnDemand
 import dev.kyralabs.pingogram.feature.chat.ui.PollEvent
 import dev.kyralabs.pingogram.feature.chat.ui.content.LocalVideoNoteSurface
@@ -188,7 +190,16 @@ private fun PinnedEffects(
     val showDetails = isDebuggable()
     // Stage 7.7: the full-file-name dialog, held here so it outlives the menu that asked for it.
     var fileName by remember { mutableStateOf<String?>(null) }
+    // Stage 9.6: the local identity editor, held here as in the conversation (audit R31).
+    var localIdentityUserId by remember { mutableStateOf<Long?>(null) }
+    val localIdentityEditor: LocalIdentityEditorViewModel = hiltViewModel()
+    val localIdentityOverride by localIdentityEditor.override.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(localIdentityEditor) {
+        localIdentityEditor.saveFailed.collect {
+            snackbarHostState.showSnackbar(resources.getString(R.string.local_identity_save_failed))
+        }
+    }
     LaunchedEffect(viewModel) {
         var snackbar: Job? = null
         viewModel.effects.collect { effect ->
@@ -209,6 +220,12 @@ private fun PinnedEffects(
 
                     effect is PinnedPageEffect.ShowFileName -> {
                         fileName = effect.name
+                        ""
+                    }
+
+                    effect is PinnedPageEffect.EditLocalIdentity -> {
+                        localIdentityEditor.open(effect.userId)
+                        localIdentityUserId = effect.userId
                         ""
                     }
 
@@ -249,6 +266,26 @@ private fun PinnedEffects(
             if (message.isNotEmpty()) {
                 snackbar?.cancel()
                 snackbar = launch { snackbarHostState.showSnackbar(message) }
+            }
+        }
+    }
+    // Only once this user's own override has loaded (R37), captured once.
+    localIdentityUserId?.let { userId ->
+        localIdentityOverride?.takeIf { it.userId == userId }?.let { loaded ->
+            key(userId) {
+                val initial = remember { loaded.override }
+                dev.kyralabs.pingogram.core.ui.component.LocalIdentityEditDialog(
+                    initial = initial,
+                    onSave = { override ->
+                        localIdentityEditor.save(override)
+                        localIdentityUserId = null
+                    },
+                    onRestore = {
+                        localIdentityEditor.restore()
+                        localIdentityUserId = null
+                    },
+                    onDismiss = { localIdentityUserId = null },
+                )
             }
         }
     }
@@ -335,5 +372,5 @@ private fun UnpinAllAlert(
             TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.pinned_unpin_all_cancel))
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        })
 }

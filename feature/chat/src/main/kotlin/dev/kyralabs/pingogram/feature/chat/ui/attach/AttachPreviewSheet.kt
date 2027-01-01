@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.chat.ui.attach
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +73,8 @@ import dev.kyralabs.pingogram.feature.chat.ui.composer.SendButton
 import dev.kyralabs.pingogram.feature.chat.ui.content.documentKind
 import dev.kyralabs.pingogram.feature.chat.ui.content.fileSizeText
 import dev.kyralabs.pingogram.feature.chat.ui.preview.AttachPreviewData
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 import java.time.Instant
 import kotlinx.coroutines.launch
 
@@ -388,7 +389,11 @@ private fun FilePreviewRow(
             modifier =
                 Modifier
                     .size(MaterialTheme.sizes.contentIcon)
-                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                    .chatGlass(
+                        shape = CircleShape,
+                        tint = GlassTint.Selected,
+                        sampling = GlassSampling.Fallback,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             if (document is Attachment.Document) {

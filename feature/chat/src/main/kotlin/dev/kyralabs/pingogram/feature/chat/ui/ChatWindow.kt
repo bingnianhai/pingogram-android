@@ -8,6 +8,7 @@ import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.domain.model.Chat
 import dev.kyralabs.pingogram.core.domain.model.ChatHistory
+import dev.kyralabs.pingogram.core.domain.model.Message
 import dev.kyralabs.pingogram.core.domain.repository.MessageRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -100,8 +101,14 @@ internal class ChatWindow(
     /** Stage 7.2: the silent newer-pages catch-up toward the live end, while it runs. */
     private var catchUp: Job? = null
 
-    /** Stage 7.2: whether the live catch-up collector is running. */
-    private var liveWatching = false
+    /** Stage 7.2: the live catch-up collectors, while they run ([watchLive]). */
+    private var liveJobs: List<Job> = emptyList()
+
+    /** The newest last-message id the live watch has seen; a catch-up aims at this, not a stale capture. */
+    private var latestLastId = 0L
+
+    /** What the running background sync is for, so a repeat ask joins it instead of superseding it. */
+    private var syncKey: Pair<AnchorTarget, Long>? = null
 
     /** Stage 7.6: the background sync behind shown messages, while it runs ([syncInBackground]). */
     private var sync: Job? = null
@@ -517,8 +524,14 @@ internal class ChatWindow(
         // Stage 6.8: silent background fill, no indicator (see open()).
         // Stage 6.9: a failed fill retries quietly with backoff and only logs; it never
         // becomes an error toast over history the user is already reading.
+        // A repeat ask for the same target joins the running sync: two of them used to
+        // supersede each other's loads in turn, so neither fill ever landed. A different
+        // target replaces it outright (the old job is cancelled, not orphaned).
+        if (sync?.isActive == true && syncKey == target to unreadAfter) return
+        sync?.cancel()
+        syncKey = target to unreadAfter
         val startedAt = System.currentTimeMillis()
-        sync = scope.launch {
+        val job = scope.launch {
             var attempt = 0
             while (true) {
                 // Stage 7.3: bounded like the opening waits; a hung fill must not
@@ -540,7 +553,14 @@ internal class ChatWindow(
                 "background-sync kind=$topicKind done elapsed=${System.currentTimeMillis() - startedAt}ms",
             )
         }
-        sync?.invokeOnCompletion { reevaluateNearEnds() }
+        sync = job
+        job.invokeOnCompletion {
+            if (sync === job) {
+                sync = null
+                syncKey = null
+            }
+            reevaluateNearEnds()
+        }
     }
 
     /**
@@ -556,76 +576,96 @@ internal class ChatWindow(
      * button's loadNewest, which now supersedes background loads instead of queueing.
      */
     private fun watchLive() {
-        if (liveWatching) return
-        liveWatching = true
-        scope.launch {
-            var lastSeenId = 0L
-            chat.collect { current ->
-                val lastId = current.lastMessage?.id ?: 0L
-                if (lastId != lastSeenId) {
-                    lastSeenId = lastId
-                    // Stage 9.0: sync reaching this chat again after a whole-page
-                    // no-connection error reopens by itself; no manual retry tap.
-                    if (mutableState.value.shown == null && mutableState.value.openError != null &&
-                        opening?.isActive != true
-                    ) {
-                        OpenChatLog.log("topic-empty kind=$topicKind source=sync-reopen shown=false")
-                        open()
-                    } else {
-                        maybeCatchUp(current)
+        if (liveJobs.any { it.isActive }) return
+        // Each collector restarts itself after a failure (bounded by a backoff, and only
+        // while the scope lives): one throwing emission used to kill the watch for the
+        // rest of the conversation, so live messages stopped joining the window and a
+        // poisoned opening never healed until the process was killed.
+        liveJobs =
+            listOf(
+                scope.launch {
+                    while (true) {
+                        try {
+                            var lastSeenId = 0L
+                            chat.collect { current ->
+                                val lastId = current.lastMessage?.id ?: 0L
+                                if (lastId > latestLastId) latestLastId = lastId
+                                if (lastId != lastSeenId) {
+                                    lastSeenId = lastId
+                                    // Stage 9.0: sync reaching this chat again after a whole-page
+                                    // no-connection error reopens by itself; no manual retry tap.
+                                    if (mutableState.value.shown == null && mutableState.value.openError != null &&
+                                        opening?.isActive != true
+                                    ) {
+                                        OpenChatLog.log("topic-empty kind=$topicKind source=sync-reopen shown=false")
+                                        open()
+                                    } else {
+                                        maybeCatchUp(current)
+                                    }
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            ErrorToastGuard.silent("live-watch", failure.javaClass.simpleName)
+                        }
+                        delay(LIVE_WATCH_RESTART_MILLIS)
                     }
-                }
-            }
-        }
-        scope.launch {
-            var newestSeenId = 0L
-            history.collect { current ->
-                // Stage 9.0: local history landing by any path renders at once, even
-                // after the opening already ended in the no-connection error state —
-                // the error page must never sit over history the device holds.
-                if (mutableState.value.shown == null && current.messages.isNotEmpty() &&
-                    (opening?.isActive != true || mutableState.value.openError != null)
-                ) {
-                    OpenChatLog.log(
-                        "topic-empty kind=$topicKind source=history-landed shown=${current.messages.size}",
-                    )
-                    showLoaded(AnchorTarget.Newest, unavailable = false, snapshot = current)
-                    syncInBackground(AnchorTarget.Newest, NO_UNREAD_DIVIDER)
-                }
-                val newestId = current.messages.firstOrNull()?.id ?: 0L
-                if (newestId != 0L && newestId != newestSeenId) {
-                    if (newestSeenId != 0L && mutableState.value.shown != null) {
-                        OpenChatLog.live(
-                            "history-newest advanced reachedEnd=${current.reachedEnd} size=${current.messages.size}",
-                        )
+                },
+                scope.launch {
+                    while (true) {
+                        try {
+                            var newestSeenId = 0L
+                            history.collect { current ->
+                                // Stage 9.0: local history landing by any path renders at once, even
+                                // after the opening already ended in the no-connection error state —
+                                // the error page must never sit over history the device holds.
+                                if (mutableState.value.shown == null && current.messages.isNotEmpty() &&
+                                    (opening?.isActive != true || mutableState.value.openError != null)
+                                ) {
+                                    OpenChatLog.log(
+                                        "topic-empty kind=$topicKind source=history-landed shown=${current.messages.size}",
+                                    )
+                                    showLoaded(AnchorTarget.Newest, unavailable = false, snapshot = current)
+                                    syncInBackground(AnchorTarget.Newest, NO_UNREAD_DIVIDER)
+                                }
+                                val newestId = current.messages.firstOrNull()?.id ?: 0L
+                                if (newestId != 0L && newestId != newestSeenId) {
+                                    if (newestSeenId != 0L && mutableState.value.shown != null) {
+                                        OpenChatLog.live(
+                                            "history-newest advanced reachedEnd=${current.reachedEnd} size=${current.messages.size}",
+                                        )
+                                    }
+                                    newestSeenId = newestId
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            ErrorToastGuard.silent("live-watch", failure.javaClass.simpleName)
+                        }
+                        delay(LIVE_WATCH_RESTART_MILLIS)
                     }
-                    newestSeenId = newestId
-                }
-            }
-        }
+                },
+            )
     }
 
     /** Pages newer silently toward the live end when the shown window falls short of it. */
     private fun maybeCatchUp(current: Chat) {
-        if (mutableState.value.shown == null || catchUp?.isActive == true || jump?.isActive == true) return
         val lastId = current.lastMessage?.id ?: return
+        if (lastId > latestLastId) latestLastId = lastId
+        if (mutableState.value.shown == null || catchUp?.isActive == true || jump?.isActive == true) return
         catchUp =
             scope.launch {
                 val startedAt = System.currentTimeMillis()
-                // Stage 9.0: one budget for every wait that can hold the central spinner
-                // (local read, chat lookup, pending jump, cold load). Each wait used to get
-                // its own 10s, so a topic whose local page filtered empty could spin for
-                // the sum of them — pinned bar up, no messages, centre spinner — although
-                // every single wait was "bounded". Past the budget the opening ends in the
-                // error state (retry joins the still-running load) or on shown history.
-                fun remainingMillis(): Long =
-                    (OPEN_TOTAL_TIMEOUT_MILLIS - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0)
-
                 var pages = 0
+                // The target is read afresh each page: a message that arrives while this
+                // catch-up runs raises [latestLastId], and aiming at the id captured at
+                // the start excluded exactly that newest message from the window.
                 while (pages < LIVE_CATCH_UP_PAGES) {
                     val window = repository.history(chatId).first()
                     val newestId = window.messages.firstOrNull()?.id ?: break
-                    if (window.reachedEnd || newestId >= lastId) break
+                    if (window.reachedEnd || newestId >= latestLastId) break
                     if (window.messages.size > LIVE_CATCH_UP_MAX_WINDOW) break
                     // Stage 7.3: bounded, so a hung page cannot pin catchUp active
                     // and block every later live catch-up for this conversation.
@@ -649,7 +689,22 @@ internal class ChatWindow(
                     )
                 }
             }
-        catchUp?.invokeOnCompletion { reevaluateNearEnds() }
+        val job = catchUp
+        job?.invokeOnCompletion {
+            if (catchUp === job) catchUp = null
+            reevaluateNearEnds()
+            // A message that landed after the last page (or past the page bound) still
+            // needs its catch-up; the watch's call during the run above was turned away.
+            scope.launch {
+                val window = repository.history(chatId).first()
+                val newestId = window.messages.firstOrNull()?.id ?: return@launch
+                if (!window.reachedEnd && newestId < latestLastId &&
+                    window.messages.size <= LIVE_CATCH_UP_MAX_WINDOW
+                ) {
+                    chat.first().let(::maybeCatchUp)
+                }
+            }
+        }
     }
 
     /** Stage 7.6: whether the opening (its fill, background sync or live catch-up) is still proving the ends. */
@@ -821,13 +876,16 @@ internal class ChatWindow(
                 withTimeoutOrNull(OPEN_TIMEOUT_MILLIS) {
                     attempts++
                     var loaded = repository.loadAround(chatId, messageId)
-                    // Stage 7.1: a queued around-load superseded by a newer jump skips
+                    // Stage 7.1: a queued around-load superseded by a newer intent skips
                     // its fetch and still answers success; if this jump is still the
-                    // current one and its message is not in the window, load once more
-                    // (now the newest intent) instead of anchoring to a missing message.
-                    if (
-                        loaded is Outcome.Success && jump === job &&
-                        repository.history(chatId).first().messages.findById(messageId) == null
+                    // current one and its message is not in the window, load again (now
+                    // the newest intent) instead of anchoring to a missing message. A
+                    // window that already spans the id proves it deleted, so no retry.
+                    while (
+                        loaded is Outcome.Success && jump === job && attempts < JUMP_LOAD_ATTEMPTS &&
+                        repository.history(chatId).first().messages.let {
+                            it.findById(messageId) == null && !it.spans(messageId)
+                        }
                     ) {
                         attempts++
                         loaded = repository.loadAround(chatId, messageId)
@@ -851,7 +909,12 @@ internal class ChatWindow(
             // Stage 7.2: a superseded jump answers success too; only the
             // current jump may anchor.
             is Outcome.Success -> {
-                if (jump === job) showLoaded(AnchorTarget.Message(messageId), unavailable = true)
+                // Only a window spanning the id proves the message gone; a fill that was
+                // superseded before its page landed must not report it unavailable.
+                if (jump === job) {
+                    val spans = repository.history(chatId).first().messages.spans(messageId)
+                    showLoaded(AnchorTarget.Message(messageId), unavailable = spans)
+                }
             }
         }
         val label =
@@ -890,10 +953,13 @@ internal class ChatWindow(
                     var loaded = repository.loadAround(chatId, messageId, force = true)
                     // Stage 7.1, in the background segment: a fill superseded by a newer
                     // intent answers success without its page; if this jump is still the
-                    // current one and the window lost the target meanwhile, load once more.
-                    if (
-                        loaded is Outcome.Success && jump === job &&
-                        repository.history(chatId).first().messages.findById(messageId) == null
+                    // current one and the window lost the target meanwhile, load again.
+                    // A window spanning the id proves it deleted, so no retry then.
+                    while (
+                        loaded is Outcome.Success && jump === job && attempts < JUMP_LOAD_ATTEMPTS &&
+                        repository.history(chatId).first().messages.let {
+                            it.findById(messageId) == null && !it.spans(messageId)
+                        }
                     ) {
                         attempts++
                         loaded = repository.loadAround(chatId, messageId, force = true)
@@ -907,20 +973,26 @@ internal class ChatWindow(
                 )
                 throw cancelled
             }
-        val present = repository.history(chatId).first().messages.findById(messageId) != null
+        val windowMessages = repository.history(chatId).first().messages
+        val present = windowMessages.findById(messageId) != null
+        // Missing from a window that does not span the id means the fill never landed
+        // (superseded), not that the message is gone: stay silent, near-end paging and
+        // the live watch still reach it. Only a spanning window proves deletion.
+        val provenGone = !present && windowMessages.spans(messageId)
         val label =
             when {
                 jump !== job -> "Superseded"
                 result == null -> "Timeout"
                 result is Outcome.Failure -> "Failure"
-                !present -> "Unavailable"
+                provenGone -> "Unavailable"
+                !present -> "Superseded"
                 else -> "Success"
             }
         if (jump === job) {
             when {
                 result is Outcome.Failure -> ErrorToastGuard.silent("jump-background", result.error)
                 result == null -> ErrorToastGuard.silent("jump-background", "Timeout")
-                !present -> onEffect(ChatEffect.MessageUnavailable)
+                provenGone -> onEffect(ChatEffect.MessageUnavailable)
             }
         } else if (result is Outcome.Failure) {
             ErrorToastGuard.silent("jump-background-superseded", result.error)
@@ -1376,3 +1448,13 @@ private const val LIVE_CATCH_UP_PAGES = 2
 
 /** Stage 7.2: above this window size the catch-up leaves the live end to the jump button. */
 private const val LIVE_CATCH_UP_MAX_WINDOW = 200
+
+/** Whether this newest-first window holds messages on both sides of [messageId] (so its absence proves deletion). */
+private fun List<Message>.spans(messageId: Long): Boolean =
+    isNotEmpty() && first().id > messageId && last().id < messageId
+
+/** Around-loads one jump makes while its page keeps being superseded before landing. */
+private const val JUMP_LOAD_ATTEMPTS = 3
+
+/** Pause before a dead live-watch collector restarts itself. */
+private const val LIVE_WATCH_RESTART_MILLIS = 1_000L

@@ -317,7 +317,11 @@ class MainActivity : ComponentActivity() {
                                     LockableApp(
                                         locked = locked,
                                         lockScreen = { AppLockRoute() },
-                                        modifier = Modifier.semantics { testTagsAsResourceId = true },
+                                        modifier = Modifier.semantics {
+                                            // Only debug builds expose test tags as resource ids.
+                                            testTagsAsResourceId =
+                                                dev.kyralabs.pingogram.BuildConfig.DEBUG
+                                        },
                                     ) {
                                         // No switcher in the demo: its graph is no account (docs/adr/0034).
                                         App(uiState, viewModel, links, shares, accountMenu.takeUnless { isDemo })
@@ -400,16 +404,20 @@ class MainActivity : ComponentActivity() {
      * Downloads page from the transfers notification, or a Conversation widget's chat picker or reply sheet.
      */
     private fun handle(intent: Intent?) {
-        NotificationIntents.chatIdOf(intent)?.let { viewModel.openChat(it, NotificationIntents.messageIdOf(intent)) }
-        if (NotificationIntents.opensLockedChats(intent)) viewModel.setPageToOpen(PageToOpen.LockedChats)
-        if (CatchUpIntents.opensCatchUp(intent)) viewModel.setPageToOpen(PageToOpen.CatchUp)
-        if (DownloadsIntents.opensDownloads(intent)) viewModel.setPageToOpen(PageToOpen.Downloads)
+        NotificationIntents.chatIdOf(this, intent)?.let {
+            viewModel.openChat(it, NotificationIntents.messageIdOf(this, intent))
+        }
+        if (NotificationIntents.opensLockedChats(this, intent)) {
+            viewModel.setPageToOpen(PageToOpen.LockedChats)
+        }
+        if (CatchUpIntents.opensCatchUp(this, intent)) viewModel.setPageToOpen(PageToOpen.CatchUp)
+        if (DownloadsIntents.opensDownloads(this, intent)) viewModel.setPageToOpen(PageToOpen.Downloads)
         FocusTile.pageOf(intent)?.let { page ->
             if (page == PageToOpen.FocusSwitcher) focusSwitcherRequests.request()
             viewModel.setPageToOpen(page)
         }
         ConversationWidgetSetup.appWidgetIdOf(intent)?.let { viewModel.setPageToOpen(PageToOpen.WidgetChat(it)) }
-        WidgetReply.chatOf(intent)?.let { viewModel.setPageToOpen(PageToOpen.WidgetReply(it.chatId)) }
+        WidgetReply.chatOf(this, intent)?.let { viewModel.setPageToOpen(PageToOpen.WidgetReply(it.chatId)) }
         linkOf(intent)?.let(viewModel::openLink)
         shareOf(intent) { isOwnContent(it) }?.let(viewModel::openShare)
     }

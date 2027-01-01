@@ -97,14 +97,26 @@ internal fun internationalNumber(
     normalized: String?,
     country: String,
 ): String? {
-    val digits = number?.filter(Char::isDigit).orEmpty()
+    // Audit 2026-12-31 uncovered 22: an extension ("+1 ... ext 123", ";ext=123", ",123"
+    // after a pause) is not part of the number Telegram knows; gluing its digits on made
+    // a wrong number that matched nobody and polluted the synced contacts.
+    val main = number?.let(::withoutExtension)
+    val digits = main?.filter(Char::isDigit).orEmpty()
     return when {
-        !normalized.isNullOrBlank() -> normalized
+        !normalized.isNullOrBlank() -> withoutExtension(normalized)
         digits.isEmpty() -> null
-        country.isNotEmpty() -> PhoneNumberUtils.formatNumberToE164(number, country) ?: plainNumber(number, digits)
-        else -> plainNumber(number, digits)
+        country.isNotEmpty() -> PhoneNumberUtils.formatNumberToE164(main, country) ?: plainNumber(main, digits)
+        else -> plainNumber(main, digits)
     }
 }
+
+/** [number] without a trailing extension or pause part. */
+private fun withoutExtension(number: String): String =
+    number.substringBefore(';').substringBefore(',')
+        .replace(EXTENSION_SUFFIX, "")
+        .trim()
+
+private val EXTENSION_SUFFIX = Regex("(?i)[\\s.\\-]*(ext\\.?|extension|x)\\s*\\d+\\s*$")
 
 private fun plainNumber(
     number: String?,

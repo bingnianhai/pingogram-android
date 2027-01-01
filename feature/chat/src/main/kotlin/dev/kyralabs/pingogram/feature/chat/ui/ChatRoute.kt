@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -800,19 +801,32 @@ internal fun ChatEffects(
             }
         }
     }
-    localIdentityUserId?.let {
-        dev.kyralabs.pingogram.core.ui.component.LocalIdentityEditDialog(
-            initial = localIdentityOverride,
-            onSave = { override ->
-                localIdentityEditor.save(override)
-                localIdentityUserId = null
-            },
-            onRestore = {
-                localIdentityEditor.restore()
-                localIdentityUserId = null
-            },
-            onDismiss = { localIdentityUserId = null },
-        )
+    // Only once this user's own override has loaded (R37): before that the dialog would show an
+    // empty or the previous person's values, and a quick save would write those over this user.
+    // The initial value is captured once, so a late store emission cannot wipe what is being typed.
+    LaunchedEffect(localIdentityEditor) {
+        localIdentityEditor.saveFailed.collect {
+            snackbarHostState.showSnackbar(resources.getString(R.string.local_identity_save_failed))
+        }
+    }
+    localIdentityUserId?.let { userId ->
+        localIdentityOverride?.takeIf { it.userId == userId }?.let { loaded ->
+            key(userId) {
+                val initial = remember { loaded.override }
+                dev.kyralabs.pingogram.core.ui.component.LocalIdentityEditDialog(
+                    initial = initial,
+                    onSave = { override ->
+                        localIdentityEditor.save(override)
+                        localIdentityUserId = null
+                    },
+                    onRestore = {
+                        localIdentityEditor.restore()
+                        localIdentityUserId = null
+                    },
+                    onDismiss = { localIdentityUserId = null },
+                )
+            }
+        }
     }
     fileName?.let { name ->
         FileNameDialog(

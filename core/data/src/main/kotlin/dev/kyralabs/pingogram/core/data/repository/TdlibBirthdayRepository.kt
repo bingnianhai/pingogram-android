@@ -28,9 +28,15 @@ class TdlibBirthdayRepository
     ) : BirthdayRepository,
         TdlibUpdateCache {
         private val store =
-            UpdateStore(client, scope, BIRTHDAY_UPDATES, NONE) { state, update ->
-                if (update is TdApi.UpdateContactCloseBirthdays) update.toCloseBirthdays() else state
-            }
+            UpdateStore(
+                client,
+                scope,
+                BIRTHDAY_UPDATES,
+                NONE,
+                reduce = { state, update ->
+                    if (update is TdApi.UpdateContactCloseBirthdays) update.toCloseBirthdays() else state
+                },
+            )
 
         override val closeBirthdays: StateFlow<ImmutableList<CloseBirthday>> = store.state
     }

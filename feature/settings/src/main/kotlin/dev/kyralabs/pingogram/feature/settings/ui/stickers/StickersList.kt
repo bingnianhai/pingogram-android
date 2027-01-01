@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -23,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +49,7 @@ import dev.kyralabs.pingogram.core.ui.component.dragAfterLongPress
 import dev.kyralabs.pingogram.core.ui.component.dragHandle
 import dev.kyralabs.pingogram.core.ui.component.rememberListReorderState
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
@@ -306,6 +307,8 @@ private fun SetMenu(
     actions: StickerSetActions,
 ) {
     DropdownMenuPopup(expanded = open, onDismissRequest = onDismiss) {
+        // Separate popup window (glass H3): inner glass must not sample the activity recording.
+        CompositionLocalProvider(LocalGlassModalSurface provides true) {
         val everyday =
             listOf(
                 stickerKindTexts(set.kind).show to actions.onOpen,
@@ -335,6 +338,7 @@ private fun SetMenu(
                 shape = MenuDefaults.itemShape(0, 1).shape,
                 colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error).copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
             )
+        }
         }
     }
 }

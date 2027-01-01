@@ -58,30 +58,67 @@ class TdlibUserRepository
         override val myUserId: StateFlow<Long?> =
             store.state.map { it.myUserId }.stateIn(scope, SharingStarted.Eagerly, initialValue = null)
 
-        // A new map is a changed user; the my_id option keeps the map.
+        /**
+         * Shown (override-applied) users by id, memoized on the exact user instance and
+         * override (audit 2026-12-31 R35): with any override present, every emission used
+         * to copy the overridden users into a brand-new map, so reference de-duplication
+         * never hit and every consumer woke on every status change. Now an unchanged user
+         * keeps its shown instance, and the flows de-duplicate entry by entry.
+         */
+        private val shownUsers = HashMap<Long, Pair<Pair<User, LocalIdentityOverride>, User>>()
+
+        private fun shown(user: User, override: LocalIdentityOverride?, myUserId: Long?): User {
+            if (override == null || override.isEmpty || myUserId == null || user.id == myUserId) return user
+            synchronized(shownUsers) {
+                val cached = shownUsers[user.id]
+                if (cached != null && cached.first.first === user && cached.first.second == override) {
+                    return cached.second
+                }
+                val shown = user.withLocalIdentity(override, myUserId)
+                if (shownUsers.size >= MAX_SHOWN_USERS) shownUsers.clear()
+                shownUsers[user.id] = (user to override) to shown
+                return shown
+            }
+        }
+
+        private fun PersistentMap<Long, User>.shownWith(
+            local: Map<Long, LocalIdentityOverride>,
+            myUserId: Long?,
+        ): ImmutableMap<Long, User> {
+            if (local.isEmpty() || myUserId == null) return this
+            var result: PersistentMap<Long, User> = this
+            for ((userId, override) in local) {
+                val user = this[userId] ?: continue
+                val shown = shown(user, override, myUserId)
+                if (shown !== user) result = result.putting(userId, shown)
+            }
+            return result
+        }
+
+        // Entry-identical maps are the same users; the my_id option keeps the map.
         override val users: Flow<ImmutableMap<Long, User>> =
             combine(store.state, overrides) { cache, local ->
                 LocalIdentityState.update(local)
-                cache.users.withLocalIdentity(local, cache.myUserId)
-            }.distinctUntilChanged { old, new -> old === new }
+                cache.users.shownWith(local, cache.myUserId)
+            }.distinctUntilChanged { old, new -> old.sameEntriesAs(new) }
 
         // A status change keeps the profiles' map.
         override val profiles: Flow<ImmutableMap<Long, User>> =
             combine(store.state, overrides) { cache, local ->
-                cache.profiles.withLocalIdentity(local, cache.myUserId)
-            }.distinctUntilChanged { old, new -> old === new }
+                cache.profiles.shownWith(local, cache.myUserId)
+            }.distinctUntilChanged { old, new -> old.sameEntriesAs(new) }
 
         override fun users(ids: Set<Long>): Flow<ImmutableMap<Long, User>> =
             users.map { all -> all.pick(ids) }.distinctUntilChanged()
 
         override fun user(id: Long): Flow<User?> =
             combine(store.state, overrides) { cache, local ->
-                cache.users[id]?.withLocalIdentity(local[id], cache.myUserId)
+                cache.users[id]?.let { shown(it, local[id], cache.myUserId) }
             }.distinctUntilChanged()
 
         override fun knownUser(id: Long): User? =
             store.state.value.let { cache ->
-                cache.users[id]?.withLocalIdentity(overrides.value[id], cache.myUserId)
+                cache.users[id]?.let { shown(it, overrides.value[id], cache.myUserId) }
             }
 
         override suspend fun getUser(id: Long): Outcome<User> {
@@ -89,7 +126,7 @@ class TdlibUserRepository
             if (cached != null) return Outcome.Success(cached)
             // The answer is not stored: TDLib sends updateUser before it, and a later update may overtake it here.
             return client.request(TdApi.GetUser(id)).map { answer ->
-                answer.toUser().withLocalIdentity(overrides.value[id], store.state.value.myUserId)
+                shown(answer.toUser(), overrides.value[id], store.state.value.myUserId)
             }
         }
     }
@@ -139,6 +176,23 @@ private data class UserCache(
 
 private const val MY_ID_OPTION = "my_id"
 
+/** Cap on memoized shown (override-applied) users; cleared wholesale past it. */
+private const val MAX_SHOWN_USERS = 512
+
+/**
+ * Whether two user maps hold the very same entries (same keys, identical [User] instances):
+ * the de-duplication the users/profiles flows use, so an emission that only rebuilt the map
+ * around unchanged users does not wake every consumer (audit 2026-12-31 R35).
+ */
+private fun ImmutableMap<Long, User>.sameEntriesAs(other: ImmutableMap<Long, User>): Boolean {
+    if (this === other) return true
+    if (size != other.size) return false
+    for ((id, user) in this) {
+        if (other[id] !== user) return false
+    }
+    return true
+}
+
 /** The updates its store's reducer handles. */
 private val USER_UPDATES: Set<KClass<out TdApi.Update>> =
     setOf(
@@ -167,7 +221,9 @@ private fun User.withLocalIdentity(
     override: LocalIdentityOverride?,
     myUserId: Long?,
 ): User {
-    if (override == null || override.isEmpty || id == myUserId) return this
+    // Audit 2026-12-31 R38: while my_id is unknown the current user cannot be told apart,
+    // so no override applies yet — the user's own name/avatar must never flash a fake one.
+    if (override == null || override.isEmpty || myUserId == null || id == myUserId) return this
     val name = override.name.trim()
     return copy(
         firstName = name.ifBlank { firstName },

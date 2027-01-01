@@ -1,7 +1,6 @@
 package dev.kyralabs.pingogram.feature.chat.ui.interactions
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,9 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 /** The tab's first page on its way: the delayed loading indicator (`docs/DESIGN_SYSTEM.md` §5). */
 @Composable
@@ -88,7 +90,7 @@ internal fun InteractionsEmpty(isSeen: Boolean) {
     InteractionsNotice(
         shape = MaterialShapes.Cookie9Sided,
         icon = if (isSeen) UiR.drawable.ic_done_all else UiR.drawable.ic_favorite,
-        container = colors.primaryContainer,
+        tint = GlassTint.PrimaryContainer,
         content = colors.onPrimaryContainer,
         title =
             stringResource(
@@ -112,7 +114,7 @@ internal fun InteractionsError(
     InteractionsNotice(
         shape = MaterialShapes.Cookie4Sided,
         icon = UiR.drawable.ic_error,
-        container = colors.errorContainer,
+        tint = GlassTint.Error,
         content = colors.onErrorContainer,
         title = stringResource(R.string.interactions_error_title),
         body = errorText(error.error),
@@ -133,7 +135,7 @@ internal fun InteractionsError(
 private fun InteractionsNotice(
     shape: RoundedPolygon,
     @DrawableRes icon: Int,
-    container: Color,
+    tint: GlassTint,
     content: Color,
     title: String,
     body: String,
@@ -146,7 +148,10 @@ private fun InteractionsNotice(
         verticalArrangement = Arrangement.spacedBy(spacing.medium),
     ) {
         Box(
-            modifier = Modifier.size(MaterialTheme.sizes.headlineBadge).background(container, shape.toShape()),
+            modifier =
+                Modifier
+                    .size(MaterialTheme.sizes.headlineBadge)
+                    .chatGlass(shape = shape.toShape(), tint = tint, sampling = GlassSampling.Fallback),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painter = painterResource(icon), contentDescription = null, tint = content)

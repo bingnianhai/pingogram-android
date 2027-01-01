@@ -235,6 +235,9 @@ class MemberRightsViewModel internal constructor(
         on: Boolean,
     ) {
         val current = mutableUiState.value as? MemberRightsUiState.Content ?: return
+        // While a save is in flight its role is already built: a switch flipped now would be
+        // silently dropped when the page closes on success.
+        if (current.isSaving) return
         if (current.switches.none { it.key == key && it.enabled }) return
         val changed = savedStateHandle.get<Map<String, Boolean>>(KEY_CHANGED).orEmpty() + (key to on)
         savedStateHandle[KEY_CHANGED] = HashMap(changed)
@@ -248,7 +251,11 @@ class MemberRightsViewModel internal constructor(
             if (restrict) {
                 MemberRole.Restricted(isMember = true, untilDate = 0, permissions = editedPermissions(loaded))
             } else {
-                MemberRole.Administrator(canBeEdited = true, rights = editedRights(loaded).copy(canManageChat = true))
+                // Keep whether this administrator was editable; saving must not quietly grant it.
+                MemberRole.Administrator(
+                    canBeEdited = (loaded.member.role as? MemberRole.Administrator)?.canBeEdited ?: true,
+                    rights = editedRights(loaded).copy(canManageChat = true),
+                )
             }
         if (!current.isSaving) send(role)
     }
@@ -269,6 +276,7 @@ class MemberRightsViewModel internal constructor(
 
     private fun checkTransfer() {
         val current = mutableUiState.value as? MemberRightsUiState.Content ?: return
+        if (current.isSaving) return
         if (!current.canTransfer || current.isCheckingTransfer || mutableTransferDialog.value != null) return
         mutableUiState.value = current.copy(isCheckingTransfer = true)
         viewModelScope.launch {

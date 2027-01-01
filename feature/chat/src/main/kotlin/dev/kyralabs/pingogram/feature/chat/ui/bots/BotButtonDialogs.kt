@@ -61,6 +61,7 @@ import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.BotButtonEvent
 import dev.kyralabs.pingogram.feature.chat.ui.OpenLinkDialog
 import dev.kyralabs.pingogram.feature.chat.ui.preview.BotButtonsPreviewData
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 
 // What shows over the conversation after a bot's button was tapped (docs/DESIGN_SYSTEM.md §6 "Bot buttons").
 
@@ -100,7 +101,7 @@ internal fun BotButtonDialogHost(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         style = MaterialTheme.typography.bodyMedium.userContent,
                     )
-                }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                })
         }
 
         is BotButtonDialog.OpenLink -> {
@@ -167,7 +168,7 @@ private fun LoginDialog(
                 }
                 if (dialog.isLoggingIn) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        })
 }
 
 /** A checkbox with its [text], the whole row toggling it, at least 48 dp tall. */
@@ -256,6 +257,7 @@ internal fun BotPasswordContent(
         )
         val error = dialog.error?.let { errorText(it) }
         SecureTextField(
+            colors = chatGlassFieldColors(),
             state = password,
             modifier =
                 Modifier

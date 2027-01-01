@@ -141,12 +141,15 @@
          user to allow Pingogram to install apps the first time ("Install unknown apps"), then asks before each
          install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- The BGlass proxy (stage 5.2, Proxy page): QUERY_ALL_PACKAGES lets the proxy page list the installed apps
-         the user can pick for the custom-apps mode and resolve package names for the TUN include/exclude lists;
-         the list is shown only there and nothing leaves the device. A normal permission, granted at install. -->
-    <uses-permission
-        android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
+    <!-- The BGlass proxy's custom-apps picker lists launchable apps only, so a
+         <queries> declaration for launcher intents gives it exactly that
+         visibility; QUERY_ALL_PACKAGES (every installed package) is not held. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <!-- The proxy's VpnService (ProxyVpnService) runs in the foreground while a global/custom connection is up,
          of type specialUse on Android 14+, explained by the service's subtype below. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

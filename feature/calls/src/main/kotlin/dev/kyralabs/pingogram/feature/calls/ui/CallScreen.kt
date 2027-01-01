@@ -1,7 +1,7 @@
 @file:Suppress("TooManyFunctions") // The call screen's parts: the person, the key, the controls, the permission step.
 
 package dev.kyralabs.pingogram.feature.calls.ui
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.DrawableRes
@@ -67,6 +67,8 @@ import androidx.compose.material3.Surface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -152,7 +154,7 @@ fun CallScreen(
     video: CallVideo = PlaceholderVideo,
     pictureInPicture: Boolean = false,
 ) {
-    Surface(modifier = modifier.fillMaxSize().glassAuroraBackground(), color = androidx.compose.ui.graphics.Color.Transparent) {
+    Surface(modifier = modifier.fillMaxSize().glassPageBackground(), color = androidx.compose.ui.graphics.Color.Transparent) {
         when (state) {
             CallUiState.Loading, CallUiState.Closed -> {}
 
@@ -658,8 +660,7 @@ internal fun KeyEmojis(
         Row(
             modifier =
                 Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest)
                     .clickable(role = Role.Button, onClickLabel = label) { large = !large }
                     .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
                     .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.small)
@@ -932,7 +933,6 @@ private fun IncomingControls(
                     modifier = Modifier.size(AssistChipDefaults.IconSize),
                 )
             },
-            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
             border = null,
         )
         Spacer(Modifier.height(MaterialTheme.spacing.extraLarge))
@@ -978,8 +978,7 @@ private fun AnswerSlider(
             Modifier
                 .widthIn(max = MaterialTheme.sizes.illustrationMaxSize * SLIDER_WIDTH_SCALE)
                 .fillMaxWidth()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.Surface)
                 .padding(MaterialTheme.spacing.small)
                 .onSizeChanged { slider.maxOffset = ((it.width - handleWidth) / 2f).coerceAtLeast(0f) }
                 .answerActions(onAnswer, onDecline),
@@ -1061,8 +1060,7 @@ private fun SliderHandle(
         Modifier
             .offset { IntOffset(slider.offset.roundToInt(), 0) }
             .size(SliderHandleSize)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceBright)
+            .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest)
             // Its drag and tap are the slider's custom actions for screen readers: only the tag, for tests.
             .clearAndSetSemantics { testTag = ANSWER_SLIDER_HANDLE }
             .draggable(

@@ -32,9 +32,11 @@ internal fun SettingsListItem(
     overlineContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     colors: ListItemColors = settingsRowColors(),
+    glassTint: GlassTint = GlassTint.ChatRow,
     content: @Composable () -> Unit,
 ) {
     SegmentedListItem(
+        glassTint = glassTint,
         shapes = shapes.copy(shape = GlassRowShape, pressedShape = GlassRowShape, selectedShape = GlassRowShape),
         modifier = modifier.clip(GlassRowShape),
         enabled = enabled,
@@ -59,9 +61,11 @@ internal fun SettingsListItem(
     overlineContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     colors: ListItemColors = settingsRowColors(),
+    glassTint: GlassTint = GlassTint.ChatRow,
     content: @Composable () -> Unit,
 ) {
     SegmentedListItem(
+        glassTint = glassTint,
         onClick = onClick,
         shapes = shapes.copy(shape = GlassRowShape, pressedShape = GlassRowShape, selectedShape = GlassRowShape),
         modifier = modifier.clip(GlassRowShape),

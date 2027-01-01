@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSnackbarHost as SnackbarHost
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -214,7 +216,10 @@ fun AuthScreen(
     val exitFade = motion.fastEffectsSpec<Float>()
     val distance = with(LocalDensity.current) { SharedAxisDistance.roundToPx() }
     Scaffold(
-        modifier = modifier,
+        // Page root paints the wallpaper alone, or the plain theme surface
+        // without one; the scaffold itself stays transparent over it.
+        modifier = modifier.glassPageBackground(),
+        containerColor = Color.Transparent,
         topBar = {
             AuthTopBar(
                 connection = state.connection,

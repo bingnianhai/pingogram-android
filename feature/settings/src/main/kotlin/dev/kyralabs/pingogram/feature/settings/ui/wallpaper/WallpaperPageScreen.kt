@@ -251,14 +251,14 @@ private fun WallpaperPageGrid(
                 verticalArrangement = Arrangement.spacedBy(spacing.small),
             ) {
                 Text(
-                    text = if (state.isChat) "本机相册壁纸（仅此对话，立即生效）" else "本机相册壁纸（所有对话默认，立即生效）",
+                    text = stringResource(if (state.isChat) R.string.settings_wallpaper_local_chat else R.string.settings_wallpaper_local_global),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
-                    Button(onClick = onPickLocalPhoto) { Text("从相册选图") }
+                    Button(onClick = onPickLocalPhoto) { Text(stringResource(R.string.settings_wallpaper_pick_local)) }
                     if (localWallpaperSet) {
-                        TextButton(onClick = onClearLocalPhoto) { Text("清除本机壁纸") }
+                        TextButton(onClick = onClearLocalPhoto) { Text(stringResource(R.string.settings_wallpaper_clear_local)) }
                     }
                 }
             }

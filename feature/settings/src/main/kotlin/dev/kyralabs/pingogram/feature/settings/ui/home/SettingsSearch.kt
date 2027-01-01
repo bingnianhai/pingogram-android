@@ -2,6 +2,7 @@
 
 package dev.kyralabs.pingogram.feature.settings.ui.home
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
@@ -131,7 +131,7 @@ internal fun SettingsSearchBar(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     // Stage 1: the search field as a liquid-glass pill.
-    Surface(
+    Box(
         modifier =
             Modifier
                 .statusBarsPadding()
@@ -140,8 +140,6 @@ internal fun SettingsSearchBar(
                 .fillMaxWidth()
                 .clip(SearchBarDefaults.inputFieldShape)
                 .canonicalGlass(shape = SearchBarDefaults.inputFieldShape, sampling = GlassSampling.Half),
-        shape = SearchBarDefaults.inputFieldShape,
-        color = Color.Transparent,
     ) {
         SearchBarDefaults.InputField(
             textFieldState = query,

@@ -50,7 +50,7 @@ import dev.kyralabs.pingogram.feature.chats.ui.preview.DraftsPreviewStates
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 /**
  * The Drafts page (`REQUIREMENTS.md` FR-X16, `docs/DESIGN_SYSTEM.md` §6 "Drafts"), pushed above the Chats tab: a
@@ -67,9 +67,9 @@ internal fun DraftsScreen(
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
+        // Stage 4.0: the page root paints its own page background, opaque, so the
         // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        modifier = modifier.glassPageBackground(),
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it.
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,

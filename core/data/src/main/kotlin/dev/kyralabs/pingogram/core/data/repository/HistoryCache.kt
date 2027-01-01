@@ -14,9 +14,11 @@ import dev.kyralabs.pingogram.core.domain.model.Poll
 import dev.kyralabs.pingogram.core.domain.model.ReplyTo
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import org.drinkless.tdlib.TdApi
@@ -74,7 +76,7 @@ internal data class HistoryCache(
     /** One collector of [key] stopped; the window stays, as the most recently used. */
     fun releasing(key: HistoryKey): HistoryCache =
         // Gone already if TDLib closed in between.
-        if (key in windows) using(key) { it.copy(collectors = it.collectors - 1) } else this
+        if (key in windows) using(key) { it.copy(collectors = (it.collectors - 1).coerceAtLeast(0)) } else this
 
     /** Load [loadId] of [key] starts; the window is created if missing (a history loaded before it is observed). */
     fun startingLoad(
@@ -86,7 +88,7 @@ internal data class HistoryCache(
         // The change log is shared by the loads in flight and cleared by the last one.
         it.copy(
             loadId = loadId,
-            activeLoads = it.activeLoads + 1,
+            activeLoadIds = it.activeLoadIds.adding(loadId),
             changesWhileLoading = if (it.activeLoads == 0) persistentListOf() else it.changesWhileLoading,
         )
     }
@@ -100,11 +102,31 @@ internal data class HistoryCache(
         loadId: Long,
         page: HistoryPage?,
         generation: Long,
+        intentSeq: Long = 0,
     ) = changing(key) { window ->
-        // No load in flight on this window: it was evicted and recreated (or TDLib closed
-        // and reopened) while the load ran, so its page belongs to the old window.
-        if (window.activeLoads == 0) window else window.finishingLoad(loadId, page, generation)
+        // This load is not in flight on this window: it was evicted and recreated (or TDLib
+        // closed and reopened) while the load ran, so its page belongs to the old window —
+        // even if a different load of the recreated window is in flight meanwhile
+        // (audit 2026-12-29 core 3).
+        if (loadId !in window.activeLoadIds) {
+            window
+        } else {
+            window.finishingLoad(loadId, page, generation, intentSeq)
+        }
     }
+
+    /**
+     * The cache as TDLib closing leaves it: every window emptied (its ids belong to the old
+     * instance), but collectors kept, so a history still on screen keeps its window and its
+     * flow emits the empty history instead of never emitting again, and its collector's
+     * release still balances (audit 2026-12-29 core 2).
+     */
+    fun resetKeepingCollectors(): HistoryCache =
+        copy(
+            windows = windows.mapValues { (_, window) ->
+                HistoryWindow(collectors = window.collectors, lastUsed = window.lastUsed)
+            }.toPersistentMap(),
+        )
 
     /**
      * The windows someone observes, and the [MAX_TRIMMED_WINDOWS] most recently used others (stage 5.3: dropping
@@ -120,7 +142,9 @@ internal data class HistoryCache(
                 .map { it.key }
                 .toSet()
         return copy(
-            windows = windows.filter { (key, window) -> window.collectors > 0 || key in kept }.toPersistentMap(),
+            windows = windows.filter { (key, window) ->
+                window.collectors > 0 || window.activeLoads > 0 || key in kept
+            }.toPersistentMap(),
         )
     }
 
@@ -135,7 +159,17 @@ internal data class HistoryCache(
         windows.keys
             .filter { it.chatId == chatId }
             .fold(this) { cache, key ->
-                cache.changing(key) { window -> window.copy(replied = window.replied.putting(message.id, message)) }
+                cache.changing(key) { window ->
+                    // Audit 2026-12-29 core medium 7: the kept replied messages are bounded;
+                    // the eldest kept goes first (fetching it again brings it back).
+                    val kept =
+                        if (message.id !in window.replied && window.replied.size >= MAX_REPLIED_MESSAGES) {
+                            window.replied.removing(window.replied.keys.first())
+                        } else {
+                            window.replied
+                        }
+                    window.copy(replied = kept.putting(message.id, message))
+                }
             }
     } else {
         this
@@ -164,9 +198,12 @@ internal data class HistoryCache(
     private fun evicting(): HistoryCache {
         val excess = windows.size - MAX_WINDOWS
         if (excess <= 0) return this
+        // A window with a load in flight is never evicted (audit core 3): its page would
+        // merge into a recreated window or be lost, and a prefetch's own window evicting
+        // itself made the prefetch useless (audit core medium 3).
         val evicted =
             windows.entries
-                .filter { it.value.collectors == 0 }
+                .filter { it.value.collectors == 0 && it.value.activeLoads == 0 }
                 .sortedBy { it.value.lastUsed }
                 .take(excess)
         return copy(windows = evicted.fold(windows) { remaining, (key) -> remaining.removing(key) })
@@ -226,12 +263,12 @@ internal data class HistoryWindow(
     val collectors: Int = 0,
     val lastUsed: Long = 0,
     val loadId: Long? = null,
-    /** Stage 9.1: loads in flight for this window; the change log lives while any runs. */
-    val activeLoads: Int = 0,
+    /** Stage 10: the loads in flight for this window, by id; the change log lives while any runs. */
+    val activeLoadIds: PersistentSet<Long> = persistentSetOf(),
     /** Stage 9.1: bumped by every replacing page merged; paging pages of an older generation are dropped. */
     val generation: Long = 0,
-    /** Stage 9.1: the newest replacing load merged; an older replacing page landing later is dropped. */
-    val lastReplacingLoadId: Long = 0,
+    /** Stage 10: the newest replacing intent merged; an older intent's page landing later is dropped. */
+    val lastReplacingIntentSeq: Long = 0,
     val changesWhileLoading: PersistentList<HistoryChange> = persistentListOf(),
     val replied: PersistentMap<Long, Message> = persistentMapOf(),
     val windowId: Long = 0,
@@ -240,6 +277,9 @@ internal data class HistoryWindow(
 ) {
     val history get() = ChatHistory(messages, reachedStart, reachedEnd, windowId, stale)
 
+    /** Loads in flight for this window. */
+    val activeLoads: Int get() = activeLoadIds.size
+
     /** Applies [change], from one of the chat's updates, for this window ([HistoryChange.within]). */
     fun applying(change: HistoryChange): HistoryWindow {
         val changed = applyingNow(change)
@@ -247,7 +287,7 @@ internal data class HistoryWindow(
         return if (activeLoads == 0) {
             changed
         } else {
-            changed.copy(changesWhileLoading = changesWhileLoading.adding(change))
+            changed.copy(changesWhileLoading = changesWhileLoading.coalescing(change))
         }
     }
 
@@ -264,23 +304,27 @@ internal data class HistoryWindow(
         finishedLoadId: Long,
         page: HistoryPage?,
         generationAtStart: Long,
+        intentSeq: Long = 0,
     ): HistoryWindow {
-        val remaining = (activeLoads - 1).coerceAtLeast(0)
-        // A page that arrived is TDLib's current word on these messages: no longer stale. A failed load keeps
-        // the flag, so the next opening refreshes again instead of trusting the kept messages.
+        val remainingIds = activeLoadIds.removing(finishedLoadId)
+        val remaining = remainingIds.size
+        val stalePage =
+            when (page?.kind) {
+                null -> false
+                HistoryPage.Kind.Replacing -> intentSeq <= lastReplacingIntentSeq
+                HistoryPage.Kind.Older, HistoryPage.Kind.Newer -> generationAtStart != generation
+            }
+        // A page that merged is TDLib's current word on these messages: no longer stale. A
+        // failed or dropped (stale-intent) page keeps the flag, so the next opening
+        // refreshes again instead of trusting the kept messages (audit core medium 5).
         val done =
             copy(
                 loadId = if (remaining == 0) null else loadId,
-                activeLoads = remaining,
+                activeLoadIds = remainingIds,
                 changesWhileLoading = if (remaining == 0) persistentListOf() else changesWhileLoading,
-                stale = stale && page == null,
+                stale = stale && (page == null || stalePage),
             )
         if (page == null) return done
-        val stalePage =
-            when (page.kind) {
-                HistoryPage.Kind.Replacing -> finishedLoadId <= lastReplacingLoadId
-                HistoryPage.Kind.Older, HistoryPage.Kind.Newer -> generationAtStart != generation
-            }
         val merged =
             if (stalePage) {
                 done
@@ -289,7 +333,7 @@ internal data class HistoryWindow(
                 if (page.kind == HistoryPage.Kind.Replacing) {
                     withPage.copy(
                         generation = generation + 1,
-                        lastReplacingLoadId = finishedLoadId,
+                        lastReplacingIntentSeq = intentSeq,
                         // Filling an empty window replaces no run of messages.
                         windowId = if (messages.isNotEmpty()) finishedLoadId else windowId,
                     )
@@ -300,7 +344,8 @@ internal data class HistoryWindow(
         // An unload that arrived while the page loaded concerns the state before it: the page just returned
         // those messages from TDLib, so it does not mark the window stale again (stage 5.3).
         return changesWhileLoading.fold(merged) { window, change ->
-            if (change is HistoryChange.Unload) window else window.applyingNow(change)
+            // An unload is only absorbed by a page that actually merged.
+            if (change is HistoryChange.Unload && !stalePage) window else window.applyingNow(change)
         }
     }
 
@@ -356,12 +401,26 @@ internal data class HistoryWindow(
         val replacedIndex = replacedId?.let(messages::indexOfId) ?: -1
         val oldestId = messages.lastOrNull()?.id
         val newestId = messages.firstOrNull()?.id
-        val afterStart = reachedStart || (oldestId != null && message.id >= oldestId)
+        // An empty window that reaches the end (created, not loaded yet, or an empty chat)
+        // takes a live message: showing it beats an empty screen while the first page
+        // loads, and the page replaces it when it lands (audit core medium 4).
+        val afterStart = reachedStart || (oldestId != null && message.id >= oldestId) ||
+            (oldestId == null && reachedEnd)
         val beforeEnd = reachedEnd || (newestId != null && message.id <= newestId)
         val belongs = replacedIndex >= 0 || (afterStart && beforeEnd)
         if (!belongs) return this
         val rest = if (replacedIndex >= 0) messages.removingAt(replacedIndex) else messages
-        return copy(messages = rest.upserting(message))
+        val upserted = rest.upserting(message)
+        // A live burst slides the window instead of growing it without bound: the oldest
+        // messages go, and the start is no longer reached.
+        return if (upserted.size > MAX_WINDOW_MESSAGES && message.id >= (newestId ?: Long.MIN_VALUE)) {
+            copy(
+                messages = upserted.mutate { it.subList(MAX_WINDOW_MESSAGES, it.size).clear() },
+                reachedStart = false,
+            )
+        } else {
+            copy(messages = upserted)
+        }
     }
 
     private fun editing(
@@ -407,27 +466,38 @@ internal data class HistoryWindow(
         when (page.kind) {
             HistoryPage.Kind.Older -> {
                 val oldestId = messages.lastOrNull()?.id ?: Long.MAX_VALUE
-                val older = page.messages.filter { it.id < oldestId }.sortedByDescending { it.id }
+                // Distinct by id: a duplicated id would crash the list's keys (audit medium 8).
+                val older = page.messages.filter { it.id < oldestId }
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.id }
                 val merged = messages.addingAll(older)
                 val excess = merged.size - MAX_WINDOW_MESSAGES
                 if (excess <= 0) {
-                    copy(messages = merged, reachedStart = page.reachedStart)
+                    copy(
+                        messages = merged,
+                        reachedStart = reachedStart || page.reachedStart,
+                        // An older page into an empty window reaches no end: newer messages
+                        // may exist beyond it, and claiming the end would strand them.
+                        reachedEnd = if (messages.isEmpty()) false else reachedEnd,
+                    )
                 } else {
                     val kept = merged.mutate { it.subList(0, excess).clear() }
-                    copy(messages = kept, reachedStart = page.reachedStart, reachedEnd = false)
+                    copy(messages = kept, reachedStart = reachedStart || page.reachedStart, reachedEnd = false)
                 }
             }
 
             HistoryPage.Kind.Newer -> {
                 val newestId = messages.firstOrNull()?.id ?: Long.MIN_VALUE
-                val newer = page.messages.filter { it.id > newestId }.sortedByDescending { it.id }
+                val newer = page.messages.filter { it.id > newestId }
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.id }
                 val merged = messages.mutate { it.addAll(0, newer) }
                 val excess = merged.size - MAX_WINDOW_MESSAGES
                 if (excess <= 0) {
-                    copy(messages = merged, reachedEnd = page.reachedEnd)
+                    copy(messages = merged, reachedEnd = reachedEnd || page.reachedEnd)
                 } else {
                     val kept = merged.mutate { it.subList(MAX_WINDOW_MESSAGES, it.size).clear() }
-                    copy(messages = kept, reachedStart = false, reachedEnd = page.reachedEnd)
+                    copy(messages = kept, reachedStart = false, reachedEnd = reachedEnd || page.reachedEnd)
                 }
             }
 
@@ -631,3 +701,53 @@ internal fun List<Message>.indexOfId(id: Long) = binarySearch { id.compareTo(it.
 
 private fun PersistentMap<Long, Message>.removingAll(ids: Set<Long>): PersistentMap<Long, Message> =
     if (ids.none(::containsKey)) this else mutate { map -> ids.forEach(map::remove) }
+
+/** Replied messages a window keeps at most (audit 2026-12-29 core medium 7). */
+private const val MAX_REPLIED_MESSAGES = 128
+
+/** Changes kept for replay while a load runs, at most (audit 2026-12-29 core medium 6). */
+private const val MAX_CHANGES_WHILE_LOADING = 1024
+
+/**
+ * This change log with [change] added, coalesced: a newer change of the same message (or
+ * poll) replaces the older one it makes moot, removals and unloads merge into one each, and
+ * past [MAX_CHANGES_WHILE_LOADING] the oldest entries go — the page being loaded was computed
+ * after most of them, so replaying the newest is what matters.
+ */
+private fun PersistentList<HistoryChange>.coalescing(change: HistoryChange): PersistentList<HistoryChange> {
+    val kept = when (change) {
+        is HistoryChange.Put -> filterNot {
+            (it is HistoryChange.Put && it.message.id == change.message.id) ||
+                (it is HistoryChange.Edit && it.messageId == change.message.id)
+        }
+
+        is HistoryChange.Edit -> filterNot { it is HistoryChange.Edit && it.messageId == change.messageId }
+
+        is HistoryChange.ReplacePoll -> filterNot {
+            it is HistoryChange.ReplacePoll && it.poll.id == change.poll.id
+        }
+
+        is HistoryChange.Remove -> filterNot { it is HistoryChange.Remove }
+
+        is HistoryChange.Unload -> filterNot { it is HistoryChange.Unload }
+    }
+    val merged = when (change) {
+        is HistoryChange.Remove -> {
+            val ids = filterIsInstance<HistoryChange.Remove>().flatMap { it.messageIds }.toSet()
+            HistoryChange.Remove(ids + change.messageIds)
+        }
+
+        is HistoryChange.Unload -> {
+            val ids = filterIsInstance<HistoryChange.Unload>().flatMap { it.messageIds }.toSet()
+            HistoryChange.Unload(ids + change.messageIds)
+        }
+
+        else -> change
+    }
+    val added = kept.toPersistentList().adding(merged)
+    return if (added.size <= MAX_CHANGES_WHILE_LOADING) {
+        added
+    } else {
+        added.mutate { it.subList(0, added.size - MAX_CHANGES_WHILE_LOADING).clear() }
+    }
+}

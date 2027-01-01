@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -109,7 +110,9 @@ internal fun CommandSuggestionList(
     val listState = rememberLazyListState()
     LaunchedEffect(highlighted) { if (highlighted >= 0) listState.animateScrollToItem(highlighted) }
     val title = suggestionsTitle(commands.size, snippets.size)
-    val colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    // Stage 10.2: the segmented alias draws the glass row; no flat
+    // surfaceContainer is handed to it to paint over the glass.
+    val colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent)
     val motion = rememberItemMotion()
     LazyColumn(
         state = listState,
@@ -133,7 +136,7 @@ internal fun CommandSuggestionList(
                 shapes = ListItemDefaults.segmentedShapes(index, count),
                 modifier = Modifier.animateItem(this, motion).commandSemantics(item, insert),
                 colors = colors,
-                leadingContent = item.bot?.let { bot -> { CommandBotAvatar(bot, colors.containerColor) } },
+                leadingContent = item.bot?.let { bot -> { CommandBotAvatar(bot, MaterialTheme.colorScheme.surface) } },
                 trailingContent = { InsertCommandButton(insert) },
                 supportingContent =
                     if (item.description.isNotBlank()) {

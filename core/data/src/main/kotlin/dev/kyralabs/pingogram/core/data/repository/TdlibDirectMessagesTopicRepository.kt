@@ -43,17 +43,18 @@ class TdlibDirectMessagesTopicRepository
                 scope,
                 DIRECT_TOPIC_UPDATES,
                 persistentMapOf(),
-            ) {
-                chats,
-                update,
-                ->
-                val topic = (update as? TdApi.UpdateDirectMessagesChatTopic)?.topic?.toDirectMessagesTopic()
-                if (topic == null) {
-                    chats
-                } else {
-                    chats.putting(topic.chatId, (chats[topic.chatId] ?: persistentMapOf()).putting(topic.id, topic))
-                }
-            }
+                reduce = { chats, update ->
+                    val topic = (update as? TdApi.UpdateDirectMessagesChatTopic)?.topic?.toDirectMessagesTopic()
+                    if (topic == null) {
+                        chats
+                    } else {
+                        chats.putting(
+                            topic.chatId,
+                            (chats[topic.chatId] ?: persistentMapOf()).putting(topic.id, topic),
+                        )
+                    }
+                },
+            )
 
         override fun topics(chatId: Long): Flow<ImmutableList<DirectMessagesTopic>> =
             store.state

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,7 @@ import dev.kyralabs.pingogram.core.ui.text.spokenList
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.preview.ChatPreviewData
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import kotlinx.coroutines.launch
 
 /**
@@ -113,7 +113,11 @@ private fun UnreadCapsule(
         modifier =
             modifier
                 .clearAndSetSemantics {}
-                .background(colors.primary, CircleShape)
+                .chatGlass(
+                    shape = CircleShape,
+                    tint = GlassTint.Primary,
+                    sampling = GlassSampling.Fallback,
+                )
                 .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
         color = colors.onPrimary,
         maxLines = 1,

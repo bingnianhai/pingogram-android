@@ -59,15 +59,24 @@ private fun sentShareOf(
     share: Intent,
     isOwnContent: (Uri) -> Boolean,
 ): IncomingShare? {
+    // Not trimmed: shared code/poetry keeps its leading/trailing whitespace.
     val text =
         share
             .getCharSequenceExtra(Intent.EXTRA_TEXT)
             ?.toString()
-            ?.trim()
+            ?.takeIf { it.isNotBlank() }
             .orEmpty()
     val files =
         streamsOf(share, multiple = share.action == Intent.ACTION_SEND_MULTIPLE)
             .filter { it.scheme == ContentResolver.SCHEME_CONTENT && !isOwnContent(it) }
+            .ifEmpty {
+                // EXTRA_STREAM held only rejected URIs: clipData may still
+                // carry usable content:// files.
+                share.clipData
+                    ?.let { clip -> (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } }
+                    .orEmpty()
+                    .filter { it.scheme == ContentResolver.SCHEME_CONTENT && !isOwnContent(it) }
+            }
             .map(Uri::toString)
             .distinct()
             .take(SharedContent.MAX_FILES)

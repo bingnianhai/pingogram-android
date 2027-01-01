@@ -307,7 +307,9 @@ internal class QuerySearch(
                         // Null when they did not change (the same query again).
                         val limits = found.value.limits?.read(now()) ?: state.postLimits
                         if (found.value.areLimitsExceeded && limits != null) {
-                            val ended = if (pages.hasFirstPage) pages.ended() else MessagePages.None
+                            // The page that trips the limit still holds its posts:
+                            // keep them, then end paging and show the limit.
+                            val ended = pages.adding(found.value.posts).ended()
                             state.copy(messages = ended, posts = PostGate.Exhausted(limits), postLimits = limits)
                         } else {
                             state.copy(messages = pages.adding(found.value.posts), postLimits = limits)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -85,11 +84,11 @@ import kotlinx.coroutines.delay
  * secure fields join the glass pipeline. Dialogs and snackbars live in
  * independent windows, so they use the translucent glass surface
  * (GlassSampling.Fallback) driven by the same [GlassParams] sliders; top
- * bars float over the aurora backdrop and sample it at the Half tier.
+ * bars float over the page backdrop and sample it at the Half tier.
  * Stage 4.2b: container colours classify onto GlassTint roles.
  */
 
-private val DialogShape = RoundedCornerShape(28.dp)
+private val DialogShape = GlassShapes.Dialog
 
 @Composable
 fun GlassMaterialAlertDialog(
@@ -108,7 +107,17 @@ fun GlassMaterialAlertDialog(
     tonalElevation: Dp = 0.dp,
     properties: DialogProperties = DialogProperties(),
 ) {
-    val tint = glassTintRole(containerColor, MaterialTheme.colorScheme, GlassTint.Dialog)
+    // Stage 10.2: a dialog container is always modal snapshot glass.
+    // The old surface.copy(alpha = 0.82) call sites classified by hue
+    // onto GlassTint.Row, bypassing the snapshot body and the Dialog
+    // alpha recipe; surface-family hues now take Dialog, other hues
+    // (error/primary containers) keep their role.
+    val classified = glassTintRole(containerColor, MaterialTheme.colorScheme, GlassTint.Dialog)
+    val tint = if (classified == GlassTint.Row || classified == GlassTint.Card || classified == GlassTint.Panel) {
+        GlassTint.Dialog
+    } else {
+        classified
+    }
     // Stage 5.5: modal window — container is snapshot glass (GlassTint.Dialog),
     // rows inside must not sample the activity recording from the wrong window.
     androidx.compose.runtime.CompositionLocalProvider(LocalGlassModalSurface provides true) {
@@ -190,7 +199,7 @@ private fun GlassToastPill(modifier: Modifier = Modifier, content: @Composable (
     ) { content() }
 }
 
-private val ToastPillShape = RoundedCornerShape(50)
+private val ToastPillShape = GlassShapes.Pill
 
 @Composable
 private fun Modifier.toastPillGlass(shape: Shape = ToastPillShape): Modifier =
@@ -300,7 +309,8 @@ private fun CompactToast(
 private fun ToastAction(label: String, color: Color, onClick: () -> Unit) {
     Box(
         Modifier
-            .heightIn(min = 36.dp)
+            // UI-46: the action's touch height is 44dp, not the pill's 36.
+            .heightIn(min = 44.dp)
             .clip(ToastPillShape)
             .clickable(role = Role.Button) { onClick() }
             .padding(horizontal = 8.dp),
@@ -320,7 +330,7 @@ private fun ToastAction(label: String, color: Color, onClick: () -> Unit) {
 private fun ToastDismiss(color: Color, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(44.dp)
             .clip(ToastPillShape)
             .clickable(role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center,
@@ -364,18 +374,42 @@ fun GlassMaterialSnackbar(
     }
 }
 
+/**
+ * Top-bar container colours (R09/R14). Stage 9.3 (owner: 有一块遮挡):
+ * no full-width glass strip behind top bars — the header is title +
+ * its own glass buttons, wallpaper continuous behind them. But the
+ * old mirrors also silently swallowed every caller's colours and
+ * left scrolled content running under the title with no separation.
+ * Now: the default container (surface) stays transparent; an
+ * explicitly different container colour is respected; the default
+ * scrolled colour (surfaceContainer) becomes a thin surface veil so
+ * content passing under the title is separated, while an explicitly
+ * transparent or custom scrolled colour is respected as passed.
+ * [glassEnabled] false (caller wraps its own glass pill) forces both
+ * transparent, so the parameter means something again.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Modifier.topBarGlass(@Suppress("UNUSED_PARAMETER") colors: TopAppBarColors?): Modifier {
-    // Stage 9.3 (owner: 有一块遮挡): no full-width glass strip behind
-    // top bars any more. The TopBar-tint band with its hard bottom
-    // edge covered the wallpaper across the whole header and read as
-    // an occluding slab, unlike the floating bar which is one pill.
-    // The header is title + its own glass buttons only; the wallpaper
-    // runs continuous behind them. A caller that passes an opaque
-    // container colour still gets it from Material itself (the mirrors
-    // below force transparent, as before).
-    return this
+private fun glassTopBarColors(colors: TopAppBarColors, glassEnabled: Boolean): TopAppBarColors {
+    if (!glassEnabled) {
+        return colors.copy(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent,
+        )
+    }
+    val scheme = MaterialTheme.colorScheme
+    return colors.copy(
+        containerColor = if (colors.containerColor == scheme.surface) {
+            Color.Transparent
+        } else {
+            colors.containerColor
+        },
+        scrolledContainerColor = if (colors.scrolledContainerColor == scheme.surfaceContainer) {
+            scheme.surface.copy(alpha = GlassCanonical.SCROLLED_TOP_BAR_ALPHA)
+        } else {
+            colors.scrolledContainerColor
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -395,11 +429,11 @@ fun GlassMaterialTopAppBar(
     glassEnabled: Boolean = true,
 ) = MaterialTopAppBar(
     title = title,
-    modifier = if (glassEnabled) modifier.topBarGlass(colors) else modifier,
+    modifier = modifier,
     navigationIcon = navigationIcon,
     actions = actions,
     windowInsets = windowInsets,
-    colors = colors.copy(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
+    colors = glassTopBarColors(colors, glassEnabled),
     scrollBehavior = scrollBehavior,
     expandedHeight = expandedHeight,
     contentPadding = contentPadding,
@@ -417,13 +451,14 @@ fun GlassMaterialCenterAlignedTopAppBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     expandedHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    glassEnabled: Boolean = true,
 ) = MaterialCenterAlignedTopAppBar(
     title = title,
-    modifier = modifier.topBarGlass(colors),
+    modifier = modifier,
     navigationIcon = navigationIcon,
     actions = actions,
     windowInsets = windowInsets,
-    colors = colors.copy(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
+    colors = glassTopBarColors(colors, glassEnabled),
     scrollBehavior = scrollBehavior,
     expandedHeight = expandedHeight,
     contentPadding = contentPadding,
@@ -443,14 +478,15 @@ fun GlassMaterialTwoRowsTopAppBar(
     titleHorizontalAlignment: androidx.compose.ui.Alignment.Horizontal = androidx.compose.ui.Alignment.Start,
     collapsedHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
     expandedHeight: Dp = TopAppBarDefaults.LargeAppBarExpandedHeight,
+    glassEnabled: Boolean = true,
 ) = MaterialTwoRowsTopAppBar(
     title = title,
-    modifier = modifier.topBarGlass(colors),
+    modifier = modifier,
     subtitle = subtitle,
     navigationIcon = navigationIcon,
     actions = actions,
     windowInsets = windowInsets,
-    colors = colors.copy(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
+    colors = glassTopBarColors(colors, glassEnabled),
     scrollBehavior = scrollBehavior,
     titleHorizontalAlignment = titleHorizontalAlignment,
     collapsedHeight = collapsedHeight,
@@ -489,8 +525,8 @@ fun GlassMaterialToggleButton(
             .then(
                 if (glassEnabled) {
                     Modifier
-                        .clip(RoundedCornerShape(50))
-                        .canonicalGlass(shape = RoundedCornerShape(50), tint = tint, sampling = GlassSampling.Half)
+                        .clip(GlassShapes.Pill)
+                        .canonicalGlass(shape = GlassShapes.Pill, tint = tint, sampling = GlassSampling.Half)
                 } else {
                     Modifier
                 },
@@ -594,8 +630,8 @@ fun GlassMaterialBadge(
 ) {
     val tint = glassTintRole(containerColor, MaterialTheme.colorScheme, GlassTint.ErrorStrong)
     MaterialBadge(
-        modifier = modifier.clip(RoundedCornerShape(50)).canonicalGlass(
-            shape = RoundedCornerShape(50),
+        modifier = modifier.clip(GlassShapes.Pill).canonicalGlass(
+            shape = GlassShapes.Pill,
             tint = tint,
             sampling = GlassSampling.Fallback,
         ),
@@ -615,8 +651,9 @@ fun GlassMaterialPlainTooltip(
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier.clip(RoundedCornerShape(12.dp)).canonicalGlass(
-            shape = RoundedCornerShape(12.dp),
+        // UI-14: one tooltip corner档, the rich tooltip's 16dp.
+        modifier.clip(GlassShapes.Tooltip).canonicalGlass(
+            shape = GlassShapes.Tooltip,
             tint = GlassTint.Inverse,
             sampling = GlassSampling.Fallback,
         ).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -637,8 +674,8 @@ fun GlassMaterialRichTooltip(
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier.clip(RoundedCornerShape(16.dp)).canonicalGlass(
-            shape = RoundedCornerShape(16.dp),
+        modifier.clip(GlassShapes.Tooltip).canonicalGlass(
+            shape = GlassShapes.Tooltip,
             tint = GlassTint.Dialog,
             sampling = GlassSampling.Fallback,
         ).padding(12.dp),
@@ -664,23 +701,28 @@ fun GlassMaterialDatePickerDialog(
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    MaterialDatePickerDialog(
-        onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
-        modifier = modifier.clip(shape).canonicalGlass(
+    // Separate window (glass H3): mark the whole dialog modal so its
+    // buttons/rows take the fallback recipe instead of sampling the
+    // activity recording across windows.
+    androidx.compose.runtime.CompositionLocalProvider(LocalGlassModalSurface provides true) {
+        MaterialDatePickerDialog(
+            onDismissRequest = onDismissRequest,
+            confirmButton = confirmButton,
+            modifier = modifier.clip(shape).canonicalGlass(
+                shape = shape,
+                tint = GlassTint.Dialog,
+                sampling = GlassSampling.Fallback,
+            ),
+            dismissButton = dismissButton,
             shape = shape,
-            tint = GlassTint.Dialog,
-            sampling = GlassSampling.Fallback,
-        ),
-        dismissButton = dismissButton,
-        shape = shape,
-        tonalElevation = 0.dp,
-        colors = (colors ?: androidx.compose.material3.DatePickerDefaults.colors()).copy(
-            containerColor = Color.Transparent,
-        ),
-        properties = properties,
-        content = content,
-    )
+            tonalElevation = 0.dp,
+            colors = (colors ?: androidx.compose.material3.DatePickerDefaults.colors()).copy(
+                containerColor = Color.Transparent,
+            ),
+            properties = properties,
+            content = content,
+        )
+    }
 }
 
 @Composable

@@ -166,13 +166,14 @@ private fun ConversationBarBackdrop(innerPadding: PaddingValues) {
 }
 
 /**
- * The top bar's slot: over a wallpaper, [content] clear over the washed blur ([ConversationBarBackdrop]), in the
- * theme's `onSurface`; elsewhere as today, on `surfaceContainer`.
+ * The top bar's slot (stage 10.2): [content] is floating glass pills
+ * over the sharp wallpaper ([ConversationBarBackdrop]) or the plain
+ * surface — no flat container colour is handed down for the bar to
+ * paint, in either case.
  */
 @Composable
-internal fun ConversationBarSlot(content: @Composable (barColor: Color) -> Unit) {
-    val backdrop = LocalConversationBackdrop.current
-    content(if (backdrop == null) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
+internal fun ConversationBarSlot(content: @Composable () -> Unit) {
+    content()
 }
 
 /**
@@ -203,7 +204,7 @@ internal fun ConversationSheet(
         innerPadding,
         modifier,
         color = if (backdrop != null) Color.Transparent else colors.surface,
-        surround = if (backdrop != null) Color.Transparent else colors.surfaceContainer,
+        surround = if (backdrop != null) Color.Transparent else colors.surface,
     ) { contentPadding ->
         // The recording wraps the wallpaper layer (the GlassBackdropBackground
         // shape): the layer's own draw is what bubbles sample.

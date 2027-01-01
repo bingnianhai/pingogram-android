@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import dev.kyralabs.pingogram.MainActivity
+import dev.kyralabs.pingogram.core.notifications.NotificationIntents
 
 /**
  * A Conversation widget's Reply (board 33): it opens the app with the widget's chat and account ([intent]), which
@@ -28,13 +29,18 @@ object WidgetReply {
             .putExtra(EXTRA_CHAT_ID, chatId)
             .putExtra(EXTRA_ACCOUNT, slot)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .also { NotificationIntents.putTrustToken(context, it) }
 
     /**
      * The chat [intent] replies to, with its account; null for other intents and for one Android hands over again as
      * the app is reopened from the recent apps.
      */
-    fun chatOf(intent: Intent?): ConversationKey? =
+    fun chatOf(
+        context: Context,
+        intent: Intent?,
+    ): ConversationKey? =
         intent
+            ?.takeIf { NotificationIntents.hasTrustToken(context, it) }
             ?.takeIf { it.action == ACTION_REPLY }
             ?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
             ?.let { reply ->

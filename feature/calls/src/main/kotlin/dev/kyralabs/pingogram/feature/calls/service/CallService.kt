@@ -25,6 +25,7 @@ import dev.kyralabs.pingogram.feature.calls.CallPhase
 import dev.kyralabs.pingogram.feature.calls.GroupCallManager
 import dev.kyralabs.pingogram.feature.calls.engine.RemoteVideo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -68,6 +69,13 @@ class CallService : Service() {
     /** Whether it has entered the foreground: Android wants that before anything else, stopping included. */
     private var foreground = false
 
+    /** The promote in flight, if any: a newer one replaces it, and stopping cancels it. */
+    private var promoteJob: Job? = null
+
+    /** Bumped on every start and stop, so a promote from before a stop can never revive the service. */
+    private var generation = 0
+    private var stopped = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -90,7 +98,7 @@ class CallService : Service() {
         scope.launch {
             cameraSends(callManager.call, groupCallManager.call).collect { on ->
                 camera = on
-                if (foreground) promote()
+                if (foreground) requestPromote()
             }
         }
     }
@@ -102,10 +110,12 @@ class CallService : Service() {
     ): Int {
         microphone = microphone || intent?.getBooleanExtra(EXTRA_MICROPHONE, false) == true
         if (intent?.hasExtra(EXTRA_SCREEN) == true) screen = intent.getBooleanExtra(EXTRA_SCREEN, false)
+        stopped = false
+        generation++
         // At once, before looking anything up: a service started for the foreground that stops or waits first is a
         // crash on Android 12+.
         if (!foreground) runInForeground(notifications.immediate())
-        scope.launch { promote() }
+        requestPromote()
         return START_NOT_STICKY
     }
 
@@ -114,7 +124,16 @@ class CallService : Service() {
      * call. The notification needs the caller's avatar, which TDLib usually has at once; until it is built, or if it
      * cannot be, the first one stays.
      */
-    private suspend fun promote() {
+    /** Promotes, replacing any promote still building its notification. */
+    private fun requestPromote() {
+        if (stopped) return
+        promoteJob?.cancel()
+        val at = generation
+        promoteJob = scope.launch { promote(at) }
+    }
+
+    private suspend fun promote(at: Int) {
+        if (stopped || at != generation) return
         val call = callManager.call.value?.takeIf { it.phase !is CallPhase.Ended }
         val group = groupCallManager.call.value?.takeIf { !it.isOver() }
         if (call == null && group == null) {
@@ -125,19 +144,26 @@ class CallService : Service() {
             withTimeoutOrNull(BUILD_TIMEOUT) {
                 if (call != null) notifications.build(call) else group?.let { notifications.build(it) }
             } ?: return
+        // Stopped (or restarted) while building: this notification must not revive the service.
+        if (stopped || at != generation) return
         runInForeground(notification)
     }
 
     private fun runInForeground(notification: Notification) {
-        foreground = true
         try {
             ServiceCompat.startForeground(this, CallNotifications.ID, notification, types())
+            // Only now: claiming the foreground before the platform granted it left stop() with
+            // nothing to retry and Android free to kill the process for never entering it.
+            foreground = true
             CallServiceForeground.running.value = true
             // types() includes mediaProjection from Android 10 on: before, there are no types to wait for.
             ScreenCaptureForeground.running.value = screen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         } catch (
             @Suppress("TooGenericExceptionCaught") e: RuntimeException, // The platform's refusals, by version.
         ) {
+            foreground = false
+            CallServiceForeground.running.value = false
+            ScreenCaptureForeground.running.value = false
             Log.w(TAG, "Could not run in the foreground: ${e.javaClass.simpleName}")
         }
     }
@@ -182,6 +208,11 @@ class CallService : Service() {
     private fun stop() {
         // Started for the foreground, it must have entered it before it stops.
         if (!foreground) runInForeground(notifications.immediate())
+        stopped = true
+        generation++
+        promoteJob?.cancel()
+        promoteJob = null
+        foreground = false
         CallServiceForeground.running.value = false
         setProximity(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

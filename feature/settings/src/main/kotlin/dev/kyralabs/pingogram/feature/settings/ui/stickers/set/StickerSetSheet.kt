@@ -1,12 +1,14 @@
 package dev.kyralabs.pingogram.feature.settings.ui.stickers.set
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -347,7 +349,7 @@ private fun StickerSetFailed(
         Box(
             Modifier
                 .size(badgeSize)
-                .background(colors.errorContainer, MaterialShapes.Cookie4Sided.toShape()),
+                .canonicalGlass(shape = MaterialShapes.Cookie4Sided.toShape(), tint = GlassTint.Error, sampling = GlassSampling.Half),
             Alignment.Center,
         ) {
             Icon(

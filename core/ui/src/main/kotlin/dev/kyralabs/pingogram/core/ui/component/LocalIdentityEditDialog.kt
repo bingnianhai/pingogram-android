@@ -24,9 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.kyralabs.pingogram.core.domain.repository.LocalIdentityOverride
+import dev.kyralabs.pingogram.core.domain.repository.LocalIdentityState
+import dev.kyralabs.pingogram.core.ui.R
+import dev.kyralabs.pingogram.core.ui.glass.GlassSettings
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialAlertDialog as AlertDialog
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
@@ -48,9 +52,29 @@ fun LocalIdentityEditDialog(
     var name by remember(initial) { mutableStateOf(initial.name) }
     var bio by remember(initial) { mutableStateOf(initial.bio) }
     var avatarUri by remember(initial) { mutableStateOf(initial.avatarUri) }
+    // A picture picked but never saved still took a persistable grant;
+    // releasing it on the way out stops grants leaking one per cancelled
+    // pick (the saved picture's grant is the repository's to release
+    // when the override goes away). A URI another override or a
+    // wallpaper already uses keeps its grant.
+    fun releaseUnsavedPick(uri: String) {
+        if (uri.isBlank() || uri == initial.avatarUri) return
+        val inUse =
+            LocalIdentityState.overrides.value.values.any { it.avatarUri == uri } ||
+                GlassSettings.backgroundUri?.toString() == uri ||
+                GlassSettings.chatWallpaperUris.values.any { it == uri }
+        if (inUse) return
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uri),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+    }
     val pickAvatar =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
+                releaseUnsavedPick(avatarUri)
                 runCatching {
                     context.contentResolver.takePersistableUriPermission(
                         uri,
@@ -60,8 +84,12 @@ fun LocalIdentityEditDialog(
                 avatarUri = uri.toString()
             }
         }
+    val dismiss = {
+        releaseUnsavedPick(avatarUri)
+        onDismiss()
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         modifier = Modifier.padding(horizontal = windowMargin()),
         confirmButton = {
             TextButton(
@@ -76,19 +104,19 @@ fun LocalIdentityEditDialog(
                 },
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("保存")
+                Text(stringResource(R.string.local_identity_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text("取消")
+            TextButton(onClick = dismiss, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(R.string.local_identity_cancel))
             }
         },
-        title = { Text("本地编辑信息") },
+        title = { Text(stringResource(R.string.local_identity_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "只在你这台手机上显示，对方和服务器都不知道。留空的项保持原样。",
+                    text = stringResource(R.string.local_identity_note),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(
@@ -107,35 +135,42 @@ fun LocalIdentityEditDialog(
                         onClick = { pickAvatar.launch(arrayOf("image/*")) },
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(if (avatarUri.isBlank()) "从相册选头像" else "换头像")
+                        Text(
+                            stringResource(
+                                if (avatarUri.isBlank()) {
+                                    R.string.local_identity_pick_avatar
+                                } else {
+                                    R.string.local_identity_change_avatar
+                                },
+                            ),
+                        )
                     }
                     if (avatarUri.isNotBlank()) {
                         TextButton(onClick = { avatarUri = "" }, shapes = ButtonDefaults.shapes()) {
-                            Text("去掉头像")
+                            Text(stringResource(R.string.local_identity_remove_avatar))
                         }
                     }
                 }
                 TextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it.take(64) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("显示名") },
+                    label = { Text(stringResource(R.string.local_identity_name)) },
                     singleLine = true,
                 )
                 TextField(
                     value = bio,
-                    onValueChange = { bio = it },
+                    onValueChange = { bio = it.take(512) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("简介 / 签名") },
+                    label = { Text(stringResource(R.string.local_identity_bio)) },
                     maxLines = 3,
                 )
                 if (!initial.isEmpty) {
                     TextButton(onClick = onRestore, shapes = ButtonDefaults.shapes()) {
-                        Text("恢复原样", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.local_identity_restore), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
     )
 }

@@ -99,8 +99,6 @@ internal fun ListenBar(
             visible = true,
             speed = player.speed,
             onChange = { onEvent(ListenEvent.ChangeSpeed) },
-            containerColor = colors.secondaryContainer,
-            contentColor = colors.onSecondaryContainer,
         )
         if (player.isPaused) {
             BarButton(UiR.drawable.ic_play_arrow_filled, R.string.listen_resume) { onEvent(ListenEvent.Resume) }

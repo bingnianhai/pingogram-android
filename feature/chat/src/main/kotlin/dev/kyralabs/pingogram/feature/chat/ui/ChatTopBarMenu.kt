@@ -8,6 +8,7 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.LocalCallStarter
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.listen.LocalListenToUnread
 import dev.kyralabs.pingogram.feature.chat.ui.menu.LocalChatMenuEnd
@@ -161,9 +163,12 @@ internal fun MoreMenu(
     Box {
         TonalBarButton(R.string.chat_more_options, UiR.drawable.ic_more_vert) { expanded = true }
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
             MoreMenuGroups(items, destructive) { item ->
                 expanded = false
                 if (item.menu != null) opened = item.label else item.onClick()
+            }
             }
         }
         items.forEach { item -> item.menu?.invoke(opened == item.label) { opened = null } }

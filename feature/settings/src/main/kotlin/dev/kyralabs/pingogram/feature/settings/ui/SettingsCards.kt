@@ -1,7 +1,9 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +63,7 @@ internal fun SettingsStatusCard(
                 modifier =
                     Modifier
                         .size(MaterialTheme.sizes.headlineBadge)
-                        .background(colors.onPrimaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                        .canonicalGlass(shape = MaterialShapes.Cookie9Sided.toShape(), tint = GlassTint.Primary, sampling = GlassSampling.Half),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painter = painterResource(icon), contentDescription = null, tint = colors.primaryContainer)
@@ -77,7 +79,7 @@ internal fun SettingsStatusCard(
                     Box(
                         Modifier
                             .size(spacing.small)
-                            .background(colors.onPrimaryContainer, CircleShape),
+                            .canonicalGlass(shape = CircleShape, tint = GlassTint.Primary, sampling = GlassSampling.Half),
                     )
                     Text(status, style = MaterialTheme.typography.labelLarge)
                 }
@@ -122,7 +124,7 @@ internal fun SettingsBannerCard(
                     modifier =
                         Modifier
                             .size(MaterialTheme.sizes.leadingIconContainer)
-                            .background(colors.onErrorContainer, MaterialShapes.Flower.toShape()),
+                            .canonicalGlass(shape = MaterialShapes.Flower.toShape(), tint = GlassTint.ErrorStrong, sampling = GlassSampling.Half),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(painter = painterResource(icon), contentDescription = null, tint = colors.errorContainer)
@@ -138,8 +140,8 @@ internal fun SettingsBannerCard(
                 shapes = ButtonDefaults.shapes(),
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = colors.onErrorContainer,
-                        contentColor = colors.errorContainer,
+                        containerColor = colors.error,
+                        contentColor = colors.onError,
                     ),
             ) {
                 Text(button, style = MaterialTheme.typography.labelLargeEmphasized)

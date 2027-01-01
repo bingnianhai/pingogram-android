@@ -1,8 +1,6 @@
 package dev.kyralabs.pingogram.feature.chat.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +44,7 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.preview.ChatPreviewData
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import kotlinx.collections.immutable.ImmutableList
 
 /**
@@ -175,18 +174,9 @@ private fun MessageReactionsCarousel(
             onToggle =
                 { choose(ChatEvent.ToggleReaction(sheet.reactionsMessageId, reaction.label)) }
                     .takeIf { reaction.label != ReactionLabel.Paid },
-            modifier =
-                Modifier.maskClip(MaterialTheme.shapes.large).then(
-                    // The user's own reaction shows by more than its color: a primary outline along the mask.
-                    if (reaction.isChosen) {
-                        Modifier.maskBorder(
-                            BorderStroke(MaterialTheme.sizes.reactionBadgeRing, MaterialTheme.colorScheme.primary),
-                            MaterialTheme.shapes.large,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            // Stage 10.2: zero stroke — the chosen reaction reads from
+            // its SelectedStrong glass tint, not a primary outline.
+            modifier = Modifier.maskClip(MaterialTheme.shapes.large),
         )
     }
 }
@@ -200,7 +190,6 @@ private fun MessageReactionChip(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val container = if (reaction.isChosen) scheme.secondaryContainer else scheme.surfaceContainerHighest
     val content = if (reaction.isChosen) scheme.onSecondaryContainer else scheme.onSurfaceVariant
     val haptics = LocalHapticFeedback.current
     val resources = LocalResources.current
@@ -216,7 +205,11 @@ private fun MessageReactionChip(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(container)
+                .chatGlass(
+                    shape = MaterialTheme.shapes.large,
+                    tint = if (reaction.isChosen) GlassTint.SelectedStrong else GlassTint.SurfaceHighest,
+                    sampling = GlassSampling.Fallback,
+                )
                 .then(clickable)
                 .clearAndSetSemantics {
                     contentDescription = reactionChipLabel(resources, reaction, isButton = onToggle != null)

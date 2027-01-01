@@ -2,7 +2,7 @@ package dev.kyralabs.pingogram.feature.chat.ui.attach
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview

@@ -1,7 +1,8 @@
 package dev.kyralabs.pingogram.feature.media.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,7 @@ internal fun LiveBadge(modifier: Modifier = Modifier) {
         modifier =
             modifier
                 .clearAndSetSemantics {}
-                .background(colors.mediaOverlay, CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                 .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
         verticalAlignment = Alignment.CenterVertically,
@@ -42,7 +43,7 @@ internal fun LiveBadge(modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .size(MaterialTheme.sizes.badgeIcon)
-                .border(MaterialTheme.sizes.avatarRing, colors.onMediaOverlay, CircleShape),
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.Transparent, sampling = GlassSampling.Half),
         )
         Text(
             text = stringResource(R.string.media_live_badge),

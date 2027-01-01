@@ -394,7 +394,7 @@ internal fun TopBarAction(
                         if (extra.isNotEmpty()) this.customActions = extra
                     },
                 content = {
-                    Box(Modifier.size(18.dp)) { icon() }
+                    Box(Modifier.size(MaterialTheme.sizes.inlineIcon)) { icon() }
                 },
             )
             if (badge != null) {

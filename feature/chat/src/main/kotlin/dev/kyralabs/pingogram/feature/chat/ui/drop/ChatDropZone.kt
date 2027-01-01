@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
@@ -41,6 +39,9 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 /**
  * The drop zone over the messages while files are dragged (`docs/DESIGN_SYSTEM.md` §6 "Drag and drop", board 35a):
@@ -71,7 +72,14 @@ internal fun ChatDropZone(
                 Modifier
                     .fillMaxSize()
                     .padding(MaterialTheme.spacing.small)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = ZONE_ALPHA), shape)
+                    // Stage 10.2: Fallback glass zone, no hard-coded alpha
+                    // over the messages; the dashed edge stays as the
+                    // drop affordance.
+                    .chatGlass(
+                        shape = shape,
+                        tint = GlassTint.PrimaryContainer,
+                        sampling = GlassSampling.Fallback,
+                    )
                     .drawWithCache {
                         val stroke =
                             Stroke(
@@ -119,8 +127,11 @@ private fun DropZoneContent(
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                    }.clip(MaterialShapes.Cookie9Sided.toShape())
-                    .background(MaterialTheme.colorScheme.primary),
+                    }.chatGlass(
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                        tint = GlassTint.Primary,
+                        sampling = GlassSampling.Fallback,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -146,7 +157,6 @@ private fun DropZoneContent(
 }
 
 private const val HOVERED_SCALE = 1.2f
-private const val ZONE_ALPHA = 0.9f
 
 @PingogramPreviews
 @Composable

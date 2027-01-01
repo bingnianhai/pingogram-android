@@ -61,6 +61,7 @@ import dev.kyralabs.pingogram.core.ui.gesture.SettlingOffset
 import dev.kyralabs.pingogram.core.ui.text.numericContent
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassOutlinedFieldColors
 import kotlinx.coroutines.CoroutineScope
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
@@ -121,6 +122,7 @@ internal fun LazyListScope.pollOptionItems(
         item(key = EXPLANATION) {
             FormItem {
                 OutlinedTextField(
+                    colors = chatGlassOutlinedFieldColors(),
                     state = editor.explanation,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.large),
                     label = { Text(stringResource(R.string.poll_explanation_field)) },
@@ -200,6 +202,7 @@ private fun OptionRow(
                 )
             }
             OutlinedTextField(
+                colors = chatGlassOutlinedFieldColors(),
                 state = option.text,
                 modifier = Modifier.weight(1f),
                 label = { Text(stringResource(R.string.poll_option, number)) },
@@ -241,6 +244,7 @@ private fun OptionLinkField(link: TextFieldState?) {
     GrowingVisibility(visible = link != null) {
         shownLink.value?.let { field ->
             OutlinedTextField(
+                colors = chatGlassOutlinedFieldColors(),
                 state = field,
                 modifier = Modifier.fillMaxWidth().padding(start = spacing.extraExtraLarge, end = spacing.small),
                 label = { Text(stringResource(R.string.poll_option_link_field)) },

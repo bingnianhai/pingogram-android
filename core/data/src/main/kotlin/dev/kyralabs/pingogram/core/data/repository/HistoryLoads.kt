@@ -24,6 +24,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -59,6 +60,17 @@ internal class HistoryLoads(
     private val latestAround = ConcurrentHashMap<HistoryKey, Long>()
 
     /**
+     * Stage 10 (audit 2026-12-29 core 1): replacing intents (newest/around/local pages) carry
+     * the sequence of the call that asked for them, not of the load's start. The supersede
+     * decision is atomic under [supersedeLock]: only the newest intent may cancel the others,
+     * so two replacing loads racing can no longer cancel each other and both answer silent
+     * success with no page merged. [latestReplacing] is cleaned up when that load completes.
+     */
+    private val intentSeqs = AtomicLong()
+    private val supersedeLock = Any()
+    private val latestReplacing = ConcurrentHashMap<HistoryKey, Long>()
+
+    /**
      * Runs load [key] once for every caller that asks while it runs, merging the page [fetch]
      * answers for the window: null when there is nothing to load. A replacing intent (the newest
      * page, a page around a message) supersedes the history's other loads; superseded callers
@@ -82,6 +94,12 @@ internal class HistoryLoads(
             // newer page no longer has to cancel an older page to get through, and a local
             // read racing the exact fill is resolved by the replacing-sequence guard at
             // merge time instead of by cancellation — both may land, the newer intent wins.
+            // Stage 10: a local page is a replacing intent for the merge guard (its sequence
+            // is what a jump that came after it beats), but it still cancels nothing: the
+            // exact fill behind it must keep running.
+            // Every load carries its call's sequence: a paging load of an empty window can
+            // still answer a replacing page, and the merge guard compares that sequence.
+            running.intentSeq = intentSeqs.incrementAndGet()
             if (key.kind == LoadKind.Newest || key.kind == LoadKind.Around) {
                 supersedeOthers(key.history, running)
             }
@@ -101,7 +119,13 @@ internal class HistoryLoads(
                         else -> null
                     }
                 } finally {
-                    if (cancellable && !running.joined && !currentCoroutineContext().isActive) {
+                    // Audit core low 3: a leaving prefetch stops the load only when it was
+                    // the last waiter and no non-cancellable caller joined it; another
+                    // prefetch still waiting must not lose the load under it.
+                    val left = running.waiters.decrementAndGet()
+                    if (cancellable && !running.joined && left == 0 &&
+                        !currentCoroutineContext().isActive
+                    ) {
                         loads.remove(key, running)
                         running.load.cancel()
                     }
@@ -116,18 +140,34 @@ internal class HistoryLoads(
         fetch: suspend (HistoryWindow) -> Outcome<HistoryPage?>,
     ): Running =
         checkNotNull(
-            loads.compute(key) { _, current -> current?.takeUnless { it.load.isCancelled } ?: newLoad(key, fetch) },
+            loads.compute(key) { _, current ->
+                (current?.takeUnless { it.load.isCancelled } ?: newLoad(key, fetch))
+                    .also { it.waiters.incrementAndGet() }
+            },
         ) { "compute never maps a load to null here" }
 
-    /** Marks every other load of [history] superseded and cancels it; [keep] owns the window now. */
+    /**
+     * Marks every other load of [history] superseded and cancels it, atomically: if a newer
+     * replacing intent already owns the window, [keep] is the superseded one and cancels
+     * nothing (audit 2026-12-29 core 1: mutual supersede left no page merged at all).
+     */
     private fun supersedeOthers(
         history: HistoryKey,
         keep: Running,
     ) {
-        for (other in loads.values) {
-            if (other === keep || other.key.history != history) continue
-            other.superseded = true
-            other.load.cancel()
+        synchronized(supersedeLock) {
+            val latest = latestReplacing[history] ?: 0L
+            if (keep.intentSeq < latest) {
+                keep.superseded = true
+                keep.load.cancel()
+                return
+            }
+            latestReplacing[history] = keep.intentSeq
+            for (other in loads.values) {
+                if (other === keep || other.key.history != history) continue
+                other.superseded = true
+                other.load.cancel()
+            }
         }
     }
 
@@ -137,6 +177,7 @@ internal class HistoryLoads(
         fetch: suspend (HistoryWindow) -> Outcome<HistoryPage?>,
     ): Running {
         val aroundSeq = if (key.kind == LoadKind.Around) aroundSeqs.incrementAndGet() else 0L
+        val intentSeq = AtomicLong(0)
         val running =
             Running(
                 scope.async(start = CoroutineStart.LAZY) {
@@ -150,7 +191,7 @@ internal class HistoryLoads(
                         ) {
                             Outcome.Success(Unit)
                         } else {
-                            loadPage(key.history, fetch)
+                            loadPage(key.history, fetch) { intentSeq.get() }
                         }
                     } finally {
                         // Unless a newer load took its place after a prefetch stopped this one.
@@ -159,12 +200,22 @@ internal class HistoryLoads(
                 },
                 key = key,
                 aroundSeq = aroundSeq,
+                intentSeqHolder = intentSeq,
             )
         // Stage 9.0: remove the entry on any completion, including a lazy load cancelled
         // before it ever ran (its finally inside the block then never executes, and the
         // dead entry stayed in the process-wide map).
         running.load.invokeOnCompletion {
             loads.computeIfPresent(key) { _, entry -> entry.takeUnless { it === running } }
+            // Audit 2026-12-29 core low 2: the per-history intent maps must not grow forever.
+            if (key.kind == LoadKind.Around) {
+                latestAround.computeIfPresent(key.history) { _, seq -> seq.takeUnless { it == running.aroundSeq } }
+            }
+            synchronized(supersedeLock) {
+                latestReplacing.computeIfPresent(key.history) { _, seq ->
+                    seq.takeUnless { it == running.intentSeq }
+                }
+            }
         }
         return running
     }
@@ -172,6 +223,7 @@ internal class HistoryLoads(
     private suspend fun loadPage(
         history: HistoryKey,
         fetch: suspend (HistoryWindow) -> Outcome<HistoryPage?>,
+        intentSeq: () -> Long,
     ): Outcome<Unit> {
         val loadId = loadIds.incrementAndGet()
         store.update { cache -> cache.startingLoad(history, loadId) }
@@ -198,9 +250,18 @@ internal class HistoryLoads(
                             )
                         }
                 }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Audit 2026-12-29 core medium 1: a mapper/fetch bug must end as a failure the
+            // caller can retry silently, not as a crash through the load's deferred.
+            OpenChatLog.log("load-failed error=${error.javaClass.simpleName}")
+            page = Outcome.Failure(DomainError.Unknown(code = 0, message = "History load failed"))
         } finally {
             // A stopped load ends with nothing, so the window takes changes again as before.
-            store.update { cache -> cache.finishingLoad(history, loadId, page?.getOrNull(), generation) }
+            store.update { cache ->
+                cache.finishingLoad(history, loadId, page?.getOrNull(), generation, intentSeq())
+            }
         }
         return page.map {}
     }
@@ -211,13 +272,22 @@ internal class HistoryLoads(
         val key: LoadKey,
         /** This load's place among the history's around-loads; 0 for other kinds. */
         val aroundSeq: Long = 0L,
+        private val intentSeqHolder: AtomicLong = AtomicLong(0),
     ) {
+        /** Callers waiting for this load right now. */
+        val waiters = AtomicInteger(0)
+
         @Volatile
         var joined = false
 
         /** Stage 7.2: a newer intent for this history replaced this load; answer silent success. */
         @Volatile
         var superseded = false
+
+        /** Stage 10: the newest call's replacing-intent sequence. */
+        var intentSeq: Long
+            get() = intentSeqHolder.get()
+            set(value) = intentSeqHolder.set(value)
     }
 }
 

@@ -3,8 +3,6 @@ import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,7 +127,7 @@ private fun NextCard(
     }
 }
 
-/** "READ" or "SKIP" in [color], on the card's surface with a border of it, decorative. */
+/** "READ" or "SKIP" in [color] on the card's glass surface (zero stroke), decorative. */
 @Composable
 private fun Stamp(
     text: String,
@@ -142,7 +140,6 @@ private fun Stamp(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = color,
-        border = BorderStroke(MaterialTheme.sizes.avatarRing, color),
     ) {
         Row(
             modifier =

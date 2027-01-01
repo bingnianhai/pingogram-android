@@ -42,6 +42,7 @@ internal class PanelGifs(
     private val inlineBots: InlineBotRepository,
 ) {
     private val attempt = MutableStateFlow(0)
+    private val removeError = MutableStateFlow<DomainError?>(null)
     private val search = MutableStateFlow<GifSearch?>(null)
     private var searchJob: Job? = null
     private var bot: InlineBot? = null
@@ -52,14 +53,15 @@ internal class PanelGifs(
     fun tab(): Flow<GifTab> =
         attempt
             .flatMapLatest {
-                combine(saved.savedGifs(), flow { emit(saved.searchBotUsername().getOrNull() != null) }, search) {
-                    gifs,
-                    canSearch,
+                combine(
+                    saved.savedGifs(),
+                    flow { emit(saved.searchBotUsername().getOrNull() != null) },
                     search,
-                    ->
+                    removeError,
+                ) { gifs, canSearch, search, removeError ->
                     when (gifs) {
                         is Outcome.Failure -> GifTab.Error(gifs.error)
-                        is Outcome.Success -> GifTab.Content(gifs.value.uniqueGifs(), canSearch, search)
+                        is Outcome.Success -> GifTab.Content(gifs.value.uniqueGifs(), canSearch, search, removeError)
                     }
                 }.onStart { emit(GifTab.Loading) }
             }
@@ -97,8 +99,12 @@ internal class PanelGifs(
     }
 
     fun remove(gif: Animation) {
-        // A refusal changes nothing: the saved GIFs stay as Telegram has them.
-        scope.launch { saved.removeSaved(gif) }
+        // A refusal changes nothing in the list, so it must say so instead of looking removed.
+        removeError.value = null
+        scope.launch {
+            val removed = saved.removeSaved(gif)
+            if (removed is Outcome.Failure) removeError.value = removed.error
+        }
     }
 
     /** Asks the search bot for the page at [offset] of [query]; the first page replaces the results, others append. */

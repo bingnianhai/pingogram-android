@@ -1,7 +1,6 @@
 package dev.kyralabs.pingogram.feature.chat.ui.location
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +25,9 @@ import androidx.graphics.shapes.RoundedPolygon
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 // The parts the "Location" sheet's steps share ([ShareLocationSheet]).
 
@@ -73,12 +75,18 @@ internal fun PrimaryButton(
 @Composable
 internal fun LocationBadge(
     shape: RoundedPolygon,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     iconColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
     val badgeSize = MaterialTheme.sizes.headlineBadge
     Box(
-        modifier = Modifier.size(badgeSize).background(containerColor, shape.toShape()),
+        modifier =
+            Modifier
+                .size(badgeSize)
+                .chatGlass(
+                    shape = shape.toShape(),
+                    tint = GlassTint.PrimaryContainer,
+                    sampling = GlassSampling.Fallback,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

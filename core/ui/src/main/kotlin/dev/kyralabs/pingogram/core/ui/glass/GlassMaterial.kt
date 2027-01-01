@@ -1,9 +1,9 @@
 package dev.kyralabs.pingogram.core.ui.glass
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +11,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -46,6 +45,7 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField as MaterialOutlinedTextField
 import androidx.compose.material3.RadioButtonColors
 import androidx.compose.material3.SegmentedListItem as MaterialSegmentedListItem
@@ -59,16 +59,26 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.material3.TextFieldLabelScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
@@ -76,7 +86,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.R
-import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 
 /**
  * Stage 3.1 global glass (owner: "所有组件都要用上玻璃…直到所有组件按钮实现
@@ -96,6 +105,17 @@ private fun glassTint(container: Color?, fallback: GlassTint): GlassTint =
     // same hue (stage 4.2b classification; alpha is the role's recipe).
     glassTintRole(container, MaterialTheme.colorScheme, fallback)
 
+/**
+ * One button body for the four Material button kinds, told apart by
+ * [defaultTint] when the caller passes no colours (UI-40: the alias layer
+ * used to flatten Button / FilledTonal / Outlined / TextButton onto the
+ * same Surface tint, so a dialog's confirm and cancel read as equals).
+ * The hierarchy stays inside the canonical thin-tint recipe: Button is
+ * the primary glass, FilledTonal the selected glass, Outlined and
+ * TextButton transparent (zero stroke is the iron rule, so Outlined
+ * cannot draw its border; its label carries it, as a text button's does).
+ * Caller colours still classify onto tint roles as before.
+ */
 @Composable
 private fun buttonImpl(
     onClick: () -> Unit,
@@ -104,6 +124,8 @@ private fun buttonImpl(
     colors: ButtonColors?,
     contentPadding: PaddingValues?,
     shape: Shape,
+    defaultTint: GlassTint,
+    defaultContentColor: Color = Color.Unspecified,
     content: @Composable RowScope.() -> Unit,
 ) {
     GlassButton(
@@ -111,8 +133,8 @@ private fun buttonImpl(
         modifier = modifier,
         enabled = enabled,
         shape = shape,
-        tint = glassTint(colors?.containerColor, GlassTint.Surface),
-        contentColor = colors?.contentColor ?: Color.Unspecified,
+        tint = glassTint(colors?.containerColor, defaultTint),
+        contentColor = colors?.contentColor ?: defaultContentColor,
         contentPadding = contentPadding ?: PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         content = content,
     )
@@ -131,7 +153,10 @@ fun GlassMaterialButton(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = buttonImpl(onClick, modifier, enabled, colors, contentPadding, shape, content)
+) = buttonImpl(
+    onClick, modifier, enabled, colors, contentPadding, shape,
+    GlassTint.Primary, MaterialTheme.colorScheme.onPrimary, content,
+)
 
 @Composable
 fun GlassMaterialFilledTonalButton(
@@ -147,14 +172,8 @@ fun GlassMaterialFilledTonalButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) = buttonImpl(
-    onClick, modifier, enabled,
-    colors ?: ButtonColors(
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        disabledContainerColor = Color.Transparent,
-        disabledContentColor = Color.Unspecified,
-    ),
-    contentPadding, shape, content,
+    onClick, modifier, enabled, colors, contentPadding, shape,
+    GlassTint.SelectedStrong, MaterialTheme.colorScheme.onSecondaryContainer, content,
 )
 
 @Composable
@@ -170,7 +189,10 @@ fun GlassMaterialOutlinedButton(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = buttonImpl(onClick, modifier, enabled, colors, contentPadding, shape, content)
+) = buttonImpl(
+    onClick, modifier, enabled, colors, contentPadding, shape,
+    GlassTint.Transparent, MaterialTheme.colorScheme.primary, content,
+)
 
 @Composable
 fun GlassMaterialTextButton(
@@ -185,14 +207,27 @@ fun GlassMaterialTextButton(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = buttonImpl(onClick, modifier, enabled, colors, contentPadding, shape, content)
+) = buttonImpl(
+    onClick, modifier, enabled, colors, contentPadding, shape,
+    GlassTint.Transparent, MaterialTheme.colorScheme.primary, content,
+)
 
+/**
+ * The icon-button kinds told apart the same way as the buttons (UI-40):
+ * plain is the header disc (Surface), Filled the primary glass,
+ * FilledTonal the selected glass. A caller [shape] is honoured; the
+ * expressive `shapes` morph is not — the disc is the top-bar language,
+ * and morphing it to a squircle on press would fight the canonical rim.
+ */
 @Composable
 private fun iconButtonImpl(
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
     colors: IconButtonColors?,
+    shape: Shape?,
+    defaultTint: GlassTint,
+    defaultContentColor: Color = Color.Unspecified,
     content: @Composable () -> Unit,
 ) {
     GlassIconButton(
@@ -200,8 +235,9 @@ private fun iconButtonImpl(
         modifier = modifier,
         enabled = enabled,
         size = 42.dp,
-        tint = glassTint(colors?.containerColor, GlassTint.Surface),
-        contentColor = colors?.contentColor ?: Color.Unspecified,
+        shape = shape ?: CircleShape,
+        tint = glassTint(colors?.containerColor, defaultTint),
+        contentColor = colors?.contentColor ?: defaultContentColor,
         content = content,
     )
 }
@@ -216,7 +252,7 @@ fun GlassMaterialIconButton(
     shapes: IconButtonShapes? = null,
     shape: Shape? = null,
     content: @Composable () -> Unit,
-) = iconButtonImpl(onClick, modifier, enabled, colors, content)
+) = iconButtonImpl(onClick, modifier, enabled, colors, shape, GlassTint.Surface, content = content)
 
 @Composable
 fun GlassMaterialFilledIconButton(
@@ -228,7 +264,10 @@ fun GlassMaterialFilledIconButton(
     shapes: IconButtonShapes? = null,
     shape: Shape? = null,
     content: @Composable () -> Unit,
-) = iconButtonImpl(onClick, modifier, enabled, colors, content)
+) = iconButtonImpl(
+    onClick, modifier, enabled, colors, shape,
+    GlassTint.Primary, MaterialTheme.colorScheme.onPrimary, content,
+)
 
 @Composable
 fun GlassMaterialFilledTonalIconButton(
@@ -240,7 +279,10 @@ fun GlassMaterialFilledTonalIconButton(
     shapes: IconButtonShapes? = null,
     shape: Shape? = null,
     content: @Composable () -> Unit,
-) = iconButtonImpl(onClick, modifier, enabled, colors, content)
+) = iconButtonImpl(
+    onClick, modifier, enabled, colors, shape,
+    GlassTint.SelectedStrong, MaterialTheme.colorScheme.onSecondaryContainer, content,
+)
 
 @Composable
 fun GlassMaterialIconToggleButton(
@@ -282,7 +324,7 @@ fun GlassMaterialFilledTonalIconToggleButton(
 fun GlassMaterialFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = GlassShapes.Row,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     elevation: FloatingActionButtonElevation? = null,
@@ -321,7 +363,9 @@ fun GlassMaterialExtendedFab(
 ) {
     GlassButton(
         onClick = onClick,
-        modifier = modifier,
+        // UI-12: the extended FAB is the FAB's 56dp height, not a
+        // 44dp button's; the shape is the same GlassRow档 as the FAB.
+        modifier = modifier.defaultMinSize(minHeight = 56.dp),
         shape = shape,
         tint = glassTint(
             if (containerColor == Color.Unspecified) MaterialTheme.colorScheme.primaryContainer else containerColor,
@@ -350,7 +394,7 @@ private fun chipImpl(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        shape = RoundedCornerShape(50),
+        shape = GlassShapes.Pill,
         tint = if (selected) { GlassTint.Selected } else { GlassTint.Surface },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         // Stage 5.8 (owner: 全仓遍历假玻璃): chips refract for real at
@@ -371,7 +415,7 @@ fun GlassMaterialAssistChip(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: ChipColors? = null,
     elevation: ChipElevation? = null,
     border: BorderStroke? = null,
@@ -386,7 +430,7 @@ fun GlassMaterialSuggestionChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: ChipColors? = null,
     elevation: ChipElevation? = null,
     border: BorderStroke? = null,
@@ -403,7 +447,7 @@ fun GlassMaterialFilterChip(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: SelectableChipColors? = null,
     elevation: SelectableChipElevation? = null,
     border: BorderStroke? = null,
@@ -421,7 +465,7 @@ fun GlassMaterialInputChip(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     avatar: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: SelectableChipColors? = null,
     elevation: SelectableChipElevation? = null,
     border: BorderStroke? = null,
@@ -441,44 +485,48 @@ fun GlassMaterialCheckbox(
     val scheme = MaterialTheme.colorScheme
     // Stage 4.1: a 24 dp control must not refract — the 28 dp lens on a
     // 24 dp box fringed rainbow at the edge and washed the ring white
-    // (owner screenshot). Fallback glass plus a smooth explicit ring:
-    // outline while unchecked, primary while checked.
+    // (owner screenshot). Fallback glass; zero border (iron rule), so
+    // the unchecked state reads from the deeper Row tint plus the
+    // canonical rim instead of the old 2dp grey outline (glass L2).
+    // UI-39: the 24dp box keeps its size; the touch target around it is
+    // the 48dp minimum, as Material's own checkbox lays out.
     Box(
-        modifier = modifier
-            .size(24.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(7.dp))
-            .canonicalGlass(
-                shape = RoundedCornerShape(7.dp),
-                tint = if (checked) { GlassTint.Primary } else { GlassTint.Surface },
-                sampling = GlassSampling.Fallback,
-            )
-            .border(
-                width = 2.dp,
-                color = if (checked) scheme.primary else scheme.outline.copy(alpha = 0.75f),
-                shape = RoundedCornerShape(7.dp),
-            )
-            .then(
-                if (onCheckedChange != null) {
-                    Modifier.toggleable(
+        modifier = modifier.then(
+            if (onCheckedChange != null) {
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .toggleable(
                         value = checked,
                         enabled = enabled,
                         role = Role.Checkbox,
                         onValueChange = onCheckedChange,
                     )
-                } else {
-                    Modifier
-                },
-            ),
+            } else {
+                Modifier
+            },
+        ),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) {
-            Icon(
-                painter = painterResource(R.drawable.ic_check),
-                contentDescription = null,
-                tint = scheme.onPrimary,
-                modifier = Modifier.size(16.dp),
-            )
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .alpha(if (enabled) 1f else 0.45f)
+                .clip(GlassShapes.Checkbox)
+                .canonicalGlass(
+                    shape = GlassShapes.Checkbox,
+                    tint = if (checked) { GlassTint.Primary } else { GlassTint.Row },
+                    sampling = GlassSampling.Fallback,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -495,43 +543,54 @@ fun GlassMaterialRadioButton(
     val scheme = MaterialTheme.colorScheme
     // Stage 4.1: as the checkbox — no refraction on a 24 dp circle (the
     // lens fringed and the unselected ring washed white, owner
-    // screenshot). A smooth explicit ring instead: outline while
-    // unselected, primary with a solid dot while selected.
+    // screenshot). Zero border (glass L2): the unselected state reads
+    // from the deeper Row tint plus the canonical rim, selected is
+    // primary glass with a solid dot.
+    // UI-39: 48dp touch target around the 24dp circle, as the checkbox.
     Box(
-        modifier = modifier
-            .size(24.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(CircleShape)
-            .canonicalGlass(
-                shape = CircleShape,
-                tint = if (selected) { GlassTint.Primary } else { GlassTint.Surface },
-                sampling = GlassSampling.Fallback,
-            )
-            .border(
-                width = 2.dp,
-                color = if (selected) scheme.primary else scheme.outline.copy(alpha = 0.75f),
-                shape = CircleShape,
-            )
-            .then(
-                if (onClick != null) {
-                    Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ),
+        modifier = modifier.then(
+            if (onClick != null) {
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            } else {
+                Modifier
+            },
+        ),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) {
-            Box(
-                Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary),
-            )
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .alpha(if (enabled) 1f else 0.45f)
+                .clip(CircleShape)
+                .canonicalGlass(
+                    shape = CircleShape,
+                    tint = if (selected) { GlassTint.Primary } else { GlassTint.Row },
+                    sampling = GlassSampling.Fallback,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary),
+                )
+            }
         }
     }
 }
 
+/**
+ * Canonical-glass switch (glass L3): the old miuix switch was the one
+ * control not on the bar's recipe. Track and thumb are canonicalGlass
+ * (thin tint, true Half refraction in-window, zero border); checked
+ * takes the Selected tint, unchecked the Row tint so the track reads
+ * on light pages. Material's 52x32 footprint, thumb travels in the
+ * layer phase.
+ */
 @Composable
 fun GlassMaterialSwitch(
     checked: Boolean,
@@ -542,7 +601,74 @@ fun GlassMaterialSwitch(
     colors: SwitchColors? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
-    MiuixSwitch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled)
+    val travel by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = GlassSprings.slide,
+        label = "glassSwitchThumb",
+    )
+    val density = LocalDensity.current
+    // UI-39: 48dp touch height around the 52x32 track.
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .then(
+                if (onCheckedChange != null && interactionSource != null) {
+                    Modifier.toggleable(
+                        value = checked,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Switch,
+                        onValueChange = onCheckedChange,
+                    )
+                } else if (onCheckedChange != null) {
+                    Modifier.toggleable(
+                        value = checked,
+                        enabled = enabled,
+                        role = Role.Switch,
+                        onValueChange = onCheckedChange,
+                    )
+                } else {
+                    Modifier.semantics {
+                        role = Role.Switch
+                        toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                    }
+                },
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 52.dp, height = 32.dp)
+                .alpha(if (enabled) 1f else 0.45f)
+                .clip(GlassShapes.Pill)
+                .canonicalGlass(
+                    shape = GlassShapes.Pill,
+                    tint = if (checked) GlassTint.Selected else GlassTint.Row,
+                    sampling = GlassSampling.Half,
+                ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+        Box(
+            Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    val startPx = with(density) { 4.dp.toPx() }
+                    val endPx = with(density) { 24.dp.toPx() }
+                    translationX = startPx + (endPx - startPx) * travel
+                }
+                .clip(CircleShape)
+                .canonicalGlass(
+                    shape = CircleShape,
+                    tint = if (checked) GlassTint.Primary else GlassTint.Surface,
+                    sampling = GlassSampling.Fallback,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            thumbContent?.invoke()
+            }
+        }
+    }
 }
 
 @Composable
@@ -559,20 +685,17 @@ fun GlassMaterialSlider(
     thumb: (@Composable () -> Unit)? = null,
     track: (@Composable () -> Unit)? = null,
 ) {
+    // R18: enabled and steps live inside GlassSlider now — a disabled
+    // slider no longer responds to drags, and the thumb snaps with
+    // the value instead of parking at the finger until release.
     GlassSlider(
         value = value,
         valueRange = valueRange,
-        onValueChange = { v ->
-            if (steps > 0) {
-                val step = (valueRange.endInclusive - valueRange.start) / (steps + 1)
-                val snapped = valueRange.start + kotlin.math.round((v - valueRange.start) / step) * step
-                onValueChange(snapped.coerceIn(valueRange.start, valueRange.endInclusive))
-            } else {
-                onValueChange(v)
-            }
-        },
+        onValueChange = onValueChange,
         onValueChangeFinished = { onValueChangeFinished?.invoke() },
-        modifier = modifier.alpha(if (enabled) 1f else 0.45f),
+        modifier = modifier,
+        enabled = enabled,
+        steps = steps,
     )
 }
 
@@ -634,6 +757,7 @@ internal fun Modifier.glassRow(
     // global wallpaper backdrop. Inside a modal window glassBody forces Fallback.
     tint: GlassTint = GlassTint.ChatRow,
     sampling: GlassSampling = GlassSampling.Half,
+    shape: Shape = GlassRowShape,
 ): Modifier =
     // Stage 3.2 performance: rows are full-width and many on screen while
     // scrolling, so each one running the drawBackdrop lens was a main
@@ -642,12 +766,12 @@ internal fun Modifier.glassRow(
     // backdrop sampling); only floating controls refract for real.
     // Stage 4.3 exception (owner: every conversation row liquid glass
     // like the floating bar): the chat-list rows opt into Half-tier
-    // true refraction of the static aurora backdrop (LocalGlassBackdrop
+    // true refraction of the static page backdrop (LocalGlassBackdrop
     // there is the background recording, not the list recording the
     // rows sit in, so no self-sampling). Half resolution per axis is
     // the scroll budget; never Full per row.
-    clip(GlassRowShape).canonicalGlass(
-        shape = GlassRowShape,
+    clip(shape).canonicalGlass(
+        shape = shape,
         tint = tint,
         sampling = sampling,
     )
@@ -664,7 +788,7 @@ fun GlassMaterialListItem(
     shapes: ListItemShapes = ListItemDefaults.shapes(),
     colors: ListItemColors = ListItemDefaults.colors(),
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
-    glassTint: GlassTint = GlassTint.Row,
+    glassTint: GlassTint = GlassTint.ChatRow,
     glassSampling: GlassSampling = GlassSampling.Half,
     content: @Composable () -> Unit,
 ) {
@@ -699,7 +823,7 @@ fun GlassMaterialListItem(
     colors: ListItemColors = ListItemDefaults.colors(),
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
-    glassTint: GlassTint = GlassTint.Row,
+    glassTint: GlassTint = GlassTint.ChatRow,
     glassSampling: GlassSampling = GlassSampling.Half,
     content: @Composable () -> Unit,
 ) {
@@ -738,7 +862,7 @@ fun GlassMaterialListItem(
     colors: ListItemColors = ListItemDefaults.colors(),
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
-    glassTint: GlassTint = GlassTint.Row,
+    glassTint: GlassTint = GlassTint.ChatRow,
     glassSampling: GlassSampling = GlassSampling.Half,
     content: @Composable () -> Unit,
 ) {
@@ -779,7 +903,7 @@ fun GlassMaterialListItem(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
-    glassTint: GlassTint = GlassTint.Row,
+    glassTint: GlassTint = GlassTint.ChatRow,
     glassSampling: GlassSampling = GlassSampling.Half,
 ) = GlassMaterialListItem(
     modifier = modifier,
@@ -811,8 +935,8 @@ fun GlassMaterialSegmentedListItem(
     content: @Composable () -> Unit,
 ) {
     MaterialSegmentedListItem(
-        shapes = shapes.copy(shape = GlassRowShape, pressedShape = GlassRowShape, selectedShape = GlassRowShape),
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        shapes = shapes,
+        modifier = modifier.glassRow(glassTint, glassSampling, shapes.shape),
         enabled = enabled,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
@@ -846,8 +970,8 @@ fun GlassMaterialSegmentedListItem(
 ) {
     MaterialSegmentedListItem(
         onClick = onClick,
-        shapes = shapes.copy(shape = GlassRowShape, pressedShape = GlassRowShape, selectedShape = GlassRowShape),
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        shapes = shapes,
+        modifier = modifier.glassRow(glassTint, glassSampling, shapes.shape),
         enabled = enabled,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
@@ -890,8 +1014,8 @@ fun GlassMaterialSegmentedListItem(
     MaterialSegmentedListItem(
         selected = selected,
         onClick = onClick,
-        shapes = shapes.copy(shape = GlassRowShape, pressedShape = GlassRowShape, selectedShape = GlassRowShape),
-        modifier = modifier.glassRow(if (selected) GlassTint.Selected else glassTint, glassSampling),
+        shapes = shapes,
+        modifier = modifier.glassRow(if (selected) GlassTint.Selected else glassTint, glassSampling, shapes.shape),
         enabled = enabled,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
@@ -960,7 +1084,7 @@ fun GlassMaterialTextField(
     MaterialTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        modifier = modifier.glassRow(glassTint, glassSampling, shape),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -1015,7 +1139,7 @@ fun GlassMaterialTextField(
     MaterialTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        modifier = modifier.glassRow(glassTint, glassSampling, shape),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -1070,7 +1194,7 @@ fun GlassMaterialOutlinedTextField(
     MaterialOutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        modifier = modifier.glassRow(glassTint, glassSampling, shape),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -1108,7 +1232,7 @@ fun GlassMaterialListItem(
     colors: ListItemColors = ListItemDefaults.colors(),
     contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
-    glassTint: GlassTint = GlassTint.Row,
+    glassTint: GlassTint = GlassTint.ChatRow,
     glassSampling: GlassSampling = GlassSampling.Half,
     content: @Composable () -> Unit,
 ) {
@@ -1167,7 +1291,7 @@ fun GlassMaterialTextField(
 ) {
     MaterialTextField(
         state = state,
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        modifier = modifier.glassRow(glassTint, glassSampling, shape),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -1225,7 +1349,7 @@ fun GlassMaterialOutlinedTextField(
 ) {
     MaterialOutlinedTextField(
         state = state,
-        modifier = modifier.glassRow(glassTint, glassSampling),
+        modifier = modifier.glassRow(glassTint, glassSampling, shape),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -1270,6 +1394,11 @@ fun GlassMaterialSlider(
     // Material slider mechanics with a glass thumb and translucent track,
     // tinted from the same GlassParams-driven palette.
     val scheme = MaterialTheme.colorScheme
+    val fillBrush = remember(scheme.primary) {
+        Brush.horizontalGradient(
+            listOf(scheme.primary.copy(alpha = GlassCanonical.FILL_ALPHA_START), scheme.primary.copy(alpha = GlassCanonical.FILL_ALPHA_END)),
+        )
+    }
     androidx.compose.material3.Slider(
         state = state,
         modifier = modifier.alpha(if (enabled) 1f else 0.45f),
@@ -1278,8 +1407,8 @@ fun GlassMaterialSlider(
         onValueChangeFinished = onValueChangeFinished,
         colors = androidx.compose.material3.SliderDefaults.colors(
             thumbColor = Color.Transparent,
-            activeTrackColor = scheme.primary.copy(alpha = 0.85f),
-            inactiveTrackColor = scheme.surfaceVariant.copy(alpha = 0.45f),
+            activeTrackColor = scheme.primary.copy(alpha = GlassCanonical.FILL_ALPHA_START),
+            inactiveTrackColor = scheme.surfaceVariant.copy(alpha = GlassCanonical.INACTIVE_TRACK_ALPHA),
             activeTickColor = Color.Transparent,
             inactiveTickColor = Color.Transparent,
         ),
@@ -1309,8 +1438,8 @@ fun GlassMaterialSlider(
                     Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(50))
-                        .canonicalGlass(shape = RoundedCornerShape(50), sampling = GlassSampling.Fallback)
+                        .clip(GlassShapes.Pill)
+                        .canonicalGlass(shape = GlassShapes.Pill, sampling = GlassSampling.Fallback)
                         .drawWithContent {
                             drawContent()
                             val span = (valueRange.endInclusive - valueRange.start)
@@ -1318,17 +1447,12 @@ fun GlassMaterialSlider(
                             val fraction =
                                 ((st.value - valueRange.start) / span).coerceIn(0f, 1f)
                             if (fraction > 0f) {
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(
-                                            scheme.primary.copy(alpha = 0.85f),
-                                            scheme.primary.copy(alpha = 0.95f),
-                                        ),
-                                    ),
-                                    size = androidx.compose.ui.geometry.Size(
-                                        size.width * fraction,
-                                        size.height,
-                                    ),
+                                // R22: rounded leading end, as GlassSlider.
+                                val fillWidth = size.width * fraction
+                                drawRoundRect(
+                                    brush = fillBrush,
+                                    size = Size(fillWidth, size.height),
+                                    cornerRadius = CornerRadius(minOf(fillWidth, size.height) / 2f),
                                 )
                             }
                         },

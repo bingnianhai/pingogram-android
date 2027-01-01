@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,7 +76,7 @@ internal fun AboutHero(
                     text = stringResource(R.string.settings_about_version, versionName),
                     modifier =
                         Modifier
-                            .background(colors.surfaceContainerHighest, CircleShape)
+                            .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half)
                             .padding(horizontal = spacing.medium, vertical = spacing.extraSmall),
                     style = MaterialTheme.typography.labelMedium.numericContent,
                 )
@@ -109,7 +111,7 @@ private fun AboutBadge() {
         modifier =
             Modifier
                 .size(MaterialTheme.sizes.avatarLarge)
-                .background(colors.primary, MaterialShapes.Sunny.toShape()),
+                .canonicalGlass(shape = MaterialShapes.Sunny.toShape(), tint = GlassTint.Primary, sampling = GlassSampling.Half),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

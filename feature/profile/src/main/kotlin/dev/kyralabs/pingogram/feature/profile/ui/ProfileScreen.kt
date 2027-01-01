@@ -77,7 +77,7 @@ import dev.kyralabs.pingogram.feature.profile.notes.ChatNoteGroup
 import dev.kyralabs.pingogram.feature.profile.notes.ChatNoteSlot
 import dev.kyralabs.pingogram.feature.profile.ui.preview.ProfilePreviewData
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 /**
  * A user's profile (`REQUIREMENTS.md` FR-P2; `docs/DESIGN_SYSTEM.md` §6 "Profile header", §7):
@@ -202,7 +202,7 @@ internal fun ProfilePage(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.glassAuroraBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.glassPageBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = profilePageColor(),
         topBar = {
             val content = page.state as? ProfileUiState.Content

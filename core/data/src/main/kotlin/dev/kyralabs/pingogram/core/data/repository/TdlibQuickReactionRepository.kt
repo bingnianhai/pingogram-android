@@ -33,13 +33,19 @@ class TdlibQuickReactionRepository
     ) : QuickReactionRepository,
         TdlibUpdateCache {
         private val store =
-            UpdateStore<Announced>(client, scope, QUICK_REACTION_UPDATES, Announced(null)) { state, update ->
-                if (update is TdApi.UpdateDefaultReactionType) {
-                    Announced(update.reactionType.toReactionType())
-                } else {
-                    state
-                }
-            }
+            UpdateStore<Announced>(
+                client,
+                scope,
+                QUICK_REACTION_UPDATES,
+                Announced(null),
+                reduce = { state, update ->
+                    if (update is TdApi.UpdateDefaultReactionType) {
+                        Announced(update.reactionType.toReactionType())
+                    } else {
+                        state
+                    }
+                },
+            )
 
         override val quickReaction: StateFlow<ReactionType?> =
             store.state.map { it.reaction }.stateIn(scope, SharingStarted.Eagerly, null)

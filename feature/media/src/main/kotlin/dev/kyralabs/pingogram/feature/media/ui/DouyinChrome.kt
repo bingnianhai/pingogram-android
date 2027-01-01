@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -34,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +69,7 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.text.resolve
+import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
 import dev.kyralabs.pingogram.feature.media.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
@@ -111,7 +113,7 @@ internal fun DouyinChrome(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(220.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)))),
+                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim))),
         )
         // 左上小返回箭头（抖音版无顶栏，退出靠它 + 系统返回）；feed 的返回在它自己的顶栏。
         if (!feedMode) Box(
@@ -127,7 +129,7 @@ internal fun DouyinChrome(
             Icon(
                 painter = painterResource(UiR.drawable.ic_arrow_back),
                 contentDescription = stringResource(R.string.media_back),
-                tint = Color.White,
+                tint = MaterialTheme.pingogramColors.onMediaOverlay,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -140,7 +142,7 @@ internal fun DouyinChrome(
         ) {
             Text(
                 text = "@" + item.sender.resolve(),
-                color = Color.White,
+                color = MaterialTheme.pingogramColors.onMediaOverlay,
                 style = douyinTextStyle(17.sp, FontWeight.Bold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -150,7 +152,7 @@ internal fun DouyinChrome(
             }
             Text(
                 text = item.date,
-                color = Color.White.copy(alpha = 0.75f),
+                color = MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = 0.75f),
                 style = douyinTextStyle(12.sp, FontWeight.Normal),
                 maxLines = 1,
             )
@@ -159,7 +161,7 @@ internal fun DouyinChrome(
             if (item.sourceTitle.isNotEmpty()) {
                 Text(
                     text = "来自 " + item.sourceTitle,
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = 0.9f),
                     style = douyinTextStyle(13.sp, FontWeight.Bold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -267,7 +269,7 @@ private fun DouyinRail(
             icon = UiR.drawable.ic_favorite_filled,
             label = if (item.heartCount > 0) formatDouyinCount(item.heartCount) else "点赞",
             description = if (item.heartChosen) "取消点赞" else "点赞",
-            tint = if (item.heartChosen) DouyinHeartRed else Color.White,
+            tint = if (item.heartChosen) MaterialTheme.colorScheme.error else MaterialTheme.pingogramColors.onMediaOverlay,
         ) { onEvent(MediaViewerEvent.ToggleHeart) }
         RailButton(
             icon = UiR.drawable.ic_mode_comment_filled,
@@ -279,9 +281,9 @@ private fun DouyinRail(
             label = "收藏",
             description = if (actions.isFavorite) "取消收藏" else "收藏",
             tint = when {
-                blocked -> Color.White.copy(alpha = 0.4f)
-                actions.isFavorite -> DouyinStarYellow
-                else -> Color.White
+                blocked -> MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = 0.4f)
+                actions.isFavorite -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.pingogramColors.onMediaOverlay
             },
             pending = actions.favoritePending,
         ) {
@@ -292,7 +294,7 @@ private fun DouyinRail(
             icon = UiR.drawable.ic_forward,
             label = item.forwardCount?.let { formatDouyinCount(it) } ?: "转发",
             description = "转发",
-            tint = if (blocked) Color.White.copy(alpha = 0.4f) else Color.White,
+            tint = if (blocked) MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = 0.4f) else MaterialTheme.pingogramColors.onMediaOverlay,
             subLabel = if (blocked) {
                 if (actions.isChannel) "频道不允许转发" else "作者不让转发"
             } else {
@@ -343,6 +345,11 @@ private fun DouyinMoreMenu(
     val item = content.current
     val actions = content.actions
     var showsSpeeds by remember { mutableStateOf(false) }
+    // R01: however the menu closes (back handler, outside tap, item pick), the next
+    // open starts on the main page, not stranded on the speed sub-page.
+    LaunchedEffect(expanded) {
+        if (!expanded) showsSpeeds = false
+    }
     val close = {
         onExpandedChange(false)
         showsSpeeds = false
@@ -470,7 +477,7 @@ private fun RailButton(
     @DrawableRes icon: Int,
     label: String,
     description: String,
-    tint: Color = Color.White,
+    tint: Color? = null,
     subLabel: String? = null,
     pending: Boolean = false,
     small: Boolean = false,
@@ -495,30 +502,29 @@ private fun RailButton(
             contentAlignment = Alignment.Center,
         ) {
             if (pending) {
-                CircularProgressIndicator(
+                LoadingIndicator(
                     modifier = Modifier.size(22.dp),
-                    color = Color.White,
-                    strokeWidth = 2.dp,
+                    color = MaterialTheme.pingogramColors.onMediaOverlay,
                 )
             } else {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = description,
-                    tint = tint,
+                    tint = tint ?: MaterialTheme.pingogramColors.onMediaOverlay,
                     modifier = Modifier.size(if (small) 20.dp else 28.dp),
                 )
             }
         }
         Text(
             text = label,
-            color = Color.White,
+            color = MaterialTheme.pingogramColors.onMediaOverlay,
             style = douyinTextStyle(13.sp, FontWeight.Bold),
             maxLines = 1,
         )
         if (subLabel != null) {
             Text(
                 text = subLabel,
-                color = Color.White.copy(alpha = 0.85f),
+                color = MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = 0.85f),
                 style = douyinTextStyle(10.sp, FontWeight.Normal),
                 maxLines = 2,
             )
@@ -541,8 +547,7 @@ internal fun MediaAvatar(
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.25f))
+            .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
             .clearAndSetSemantics {
                 if (contentDescription != null) this.contentDescription = contentDescription
             },
@@ -553,7 +558,7 @@ internal fun MediaAvatar(
         } else {
             Text(
                 text = name.trim().firstOrNull()?.toString() ?: "?",
-                color = Color.White,
+                color = MaterialTheme.pingogramColors.onMediaOverlay,
                 style = douyinTextStyle(18.sp, FontWeight.Bold),
             )
         }
@@ -569,26 +574,32 @@ private fun DouyinProgressBar(
     playback: VideoPlayback,
     onSeek: (Float) -> Unit,
 ) {
-    var scrub by remember(playback.messageId) { mutableFloatStateOf(-1f) }
+    // Keyed by chat+message: the same message id in another chat is another video.
+    var scrub by remember(playback.chatId, playback.messageId) { mutableFloatStateOf(-1f) }
     val progress = playback.progress
     val buffered = playback.buffered
+    // R21: semantics read whole percents only, so playback ticks do not recompose
+    // the bar (or re-announce) every frame.
+    val percent by remember(progress) {
+        derivedStateOf { (progress() * 100).toInt().coerceIn(0, 100) }
+    }
     Box(
         Modifier
             .fillMaxWidth()
             .height(28.dp)
             .clearAndSetSemantics {
                 contentDescription = "播放进度"
-                stateDescription = "${(progress() * 100).toInt()}%"
-                progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f)
+                stateDescription = "$percent%"
+                progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
                 setProgress { target ->
                     onSeek(target.coerceIn(0f, 1f))
                     true
                 }
             }
-            .pointerInput(playback.messageId) {
+            .pointerInput(playback.chatId, playback.messageId) {
                 detectTapGestures { offset -> onSeek((offset.x / size.width).coerceIn(0f, 1f)) }
             }
-            .pointerInput(playback.messageId) {
+            .pointerInput(playback.chatId, playback.messageId) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset -> scrub = (offset.x / size.width).coerceIn(0f, 1f) },
                     onHorizontalDrag = { change, _ ->
@@ -609,7 +620,7 @@ private fun DouyinProgressBar(
             progress = { if (scrub >= 0f) scrub else progress().coerceIn(0f, 1f) },
             buffered = buffered,
             height = 6.dp,
-            fillColor = Color.White,
+            fillColor = MaterialTheme.pingogramColors.onMediaOverlay,
             showKnob = scrub >= 0f,
             modifier = Modifier.fillMaxWidth().align(Alignment.Center),
         )
@@ -649,9 +660,10 @@ private fun DouyinAlbumSegments(
                 Modifier
                     .weight(1f)
                     .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (start + index == currentIndex) Color.White else Color.White.copy(alpha = 0.4f),
+                    .canonicalGlass(
+                        shape = RoundedCornerShape(50),
+                        tint = if (start + index == currentIndex) GlassTint.SelectedStrong else GlassTint.TopBar,
+                        sampling = GlassSampling.Half,
                     ),
             )
         }
@@ -680,6 +692,4 @@ internal fun douyinTextStyle(
     shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 4f),
 )
 
-private val DouyinHeartRed = Color(0xFFFE2C55)
-private val DouyinStarYellow = Color(0xFFFFB800)
 private const val AVATAR_DECODE_PX = 144

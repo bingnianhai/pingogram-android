@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.profile.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,13 +44,15 @@ import dev.kyralabs.pingogram.core.ui.component.AvatarShape
 import dev.kyralabs.pingogram.core.ui.component.HiddenTitle
 import dev.kyralabs.pingogram.core.ui.component.rememberPolygon
 import dev.kyralabs.pingogram.core.ui.component.rememberTwoRowTitles
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.sticker.EmojiStatus
 import dev.kyralabs.pingogram.core.ui.sticker.LocalCustomEmoji
 import dev.kyralabs.pingogram.core.ui.sticker.customEmojiPattern
 import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.text.spokenList
 import dev.kyralabs.pingogram.core.ui.text.userContent
-import dev.kyralabs.pingogram.core.ui.theme.SenderHue
 import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
 import dev.kyralabs.pingogram.core.ui.theme.rememberMorphShape
 import dev.kyralabs.pingogram.core.ui.theme.sizes
@@ -85,7 +86,7 @@ internal fun ProfileTopBar(
     actions: @Composable RowScope.(collapsed: Boolean) -> Unit = {},
 ) {
     val collapsing by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction > HALF } }
-    val tint = profileTint(header?.profileColor)
+    val tint = profileGlassTint(header?.profileColor)
     // Each row's title and the status only while that row can show (docs/PERFORMANCE.md, "Overdraw"): the hidden
     // copy held an emoji status that kept playing.
     val titles = rememberTwoRowTitles(scrollBehavior)
@@ -101,10 +102,13 @@ internal fun ProfileTopBar(
             }
         },
         modifier =
-            if (tint == Color.Transparent) {
+            if (tint == null) {
                 modifier
             } else {
-                modifier.clip(MaterialTheme.shapes.extraLarge.copy(topStart = ZeroCornerSize, topEnd = ZeroCornerSize))
+                val shape = MaterialTheme.shapes.extraLarge.copy(topStart = ZeroCornerSize, topEnd = ZeroCornerSize)
+                modifier
+                    .clip(shape)
+                    .canonicalGlass(shape = shape, tint = tint, sampling = GlassSampling.Half)
             },
         subtitle = { expanded -> header?.let { if (expanded && titles.shows(expanded = true)) ProfileSubtitle(it) } },
         navigationIcon = {
@@ -123,26 +127,30 @@ internal fun ProfileTopBar(
         expandedHeight = expandedHeight(),
         colors =
             TopAppBarDefaults.topAppBarColors(
-                containerColor = tint,
-                scrolledContainerColor = tint,
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent,
             ),
         scrollBehavior = scrollBehavior,
     )
 }
 
 /**
- * The header's tint for profile color [profileColor] (td_api.tl `profile_accent_color_id`): the tinted fill of the
- * theme's sender hue nearest the color ([LocalProfileHues], §13.12), the id picking one until TDLib announced the
- * colors; transparent without a profile color.
+ * The header's glass tint for profile color [profileColor] (td_api.tl `profile_accent_color_id`): the tinted
+ * sender-hue glass role nearest the color ([LocalProfileHues], §13.12), the id picking one until TDLib
+ * announced the colors; null (no glass strip) without a profile color. Stage 10.2: canonicalGlass, not a
+ * flat hue fill.
  */
 @Composable
-private fun profileTint(profileColor: Int?): Color =
-    if (profileColor == null || profileColor < 0) Color.Transparent else profileHue(profileColor).tinted.container
-
-/** The theme's sender hue of profile color [profileColor], 0 or more ([profileTint]). */
-@Composable
-private fun profileHue(profileColor: Int): SenderHue =
-    MaterialTheme.pingogramColors.senderHues[LocalProfileHues.current[profileColor] ?: profileColor]
+private fun profileGlassTint(profileColor: Int?): GlassTint? =
+    if (profileColor == null || profileColor < 0) {
+        null
+    } else {
+        GlassTint.bubbleHue(
+            index = (LocalProfileHues.current[profileColor] ?: profileColor)
+                .coerceIn(0, MaterialTheme.pingogramColors.senderHues.size - 1),
+            vivid = false,
+        )
+    }
 
 /**
  * The bar's expanded height: its collapsed row, then the avatar, the name's line, the status's line and the room the
@@ -260,7 +268,10 @@ private fun rememberPatternInk(header: ProfileHeader): ColorProducer? {
         ) {
             null
         } else {
-            profileHue(header.profileColor).ink
+            MaterialTheme.pingogramColors.senderHues[
+                (LocalProfileHues.current[header.profileColor] ?: header.profileColor)
+                    .coerceIn(0, MaterialTheme.pingogramColors.senderHues.size - 1),
+            ].ink
         }
     return remember(ink) { ink?.let { color -> ColorProducer { color } } }
 }
@@ -290,7 +301,7 @@ private fun ProfileSubtitle(header: ProfileHeader) {
         if (header.isPremium) {
             ProfileLabel(
                 stringResource(R.string.profile_badge_premium),
-                colors.tertiaryContainer,
+                GlassTint.TertiaryContainer,
                 colors.onTertiaryContainer,
             )
         }
@@ -298,7 +309,7 @@ private fun ProfileSubtitle(header: ProfileHeader) {
             ProfileWarning.Scam -> {
                 ProfileLabel(
                     stringResource(R.string.profile_badge_scam),
-                    colors.errorContainer,
+                    GlassTint.Error,
                     colors.onErrorContainer,
                 )
             }
@@ -306,7 +317,7 @@ private fun ProfileSubtitle(header: ProfileHeader) {
             ProfileWarning.Fake -> {
                 ProfileLabel(
                     stringResource(R.string.profile_badge_fake),
-                    colors.errorContainer,
+                    GlassTint.Error,
                     colors.onErrorContainer,
                 )
             }
@@ -316,11 +327,11 @@ private fun ProfileSubtitle(header: ProfileHeader) {
     }
 }
 
-/** A label after the status: `labelMediumEmphasized` on a pill of [container]. */
+/** A label after the status: `labelMediumEmphasized` on a liquid-glass pill of [tint]. */
 @Composable
 internal fun ProfileLabel(
     text: String,
-    container: Color,
+    tint: GlassTint,
     content: Color,
 ) {
     val spacing = MaterialTheme.spacing
@@ -328,7 +339,8 @@ internal fun ProfileLabel(
         text = text,
         modifier =
             Modifier
-                .background(container, CircleShape)
+                .clip(CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = tint, sampling = GlassSampling.Half)
                 .padding(horizontal = spacing.small, vertical = spacing.extraSmall),
         color = content,
         maxLines = 1,

@@ -2,6 +2,9 @@
 
 package dev.kyralabs.pingogram.feature.settings.ui.passcode
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 // The parts of a passcode entry (PasscodeEntry): its badge, its message, the passcode as dots or a password field.
 
 import androidx.compose.animation.AnimatedVisibility
@@ -10,7 +13,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -225,7 +227,7 @@ internal fun PasscodeDots(
                 .widthIn(max = MaterialTheme.sizes.pinPadMaxWidth)
                 .fillMaxWidth()
                 .heightIn(min = TextFieldDefaults.MinHeight)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.Panel, sampling = GlassSampling.Half)
                 .clearAndSetSemantics {
                     contentDescription = description
                     liveRegion = LiveRegionMode.Polite
@@ -246,12 +248,11 @@ internal fun PasscodeDots(
 /** A dot with half the gap between dots on each side, so the gap comes and goes with it. */
 @Composable
 private fun PasscodeDot() {
-    val color = MaterialTheme.colorScheme.onSurface
     Box(
         Modifier
             .padding(horizontal = MaterialTheme.spacing.medium / 2)
             .size(MaterialTheme.sizes.passcodeDot)
-            .background(color, CircleShape),
+            .canonicalGlass(shape = CircleShape, tint = GlassTint.Primary, sampling = GlassSampling.Half),
     )
 }
 

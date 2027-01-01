@@ -2,9 +2,11 @@ package dev.kyralabs.pingogram.feature.contacts.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -16,11 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -35,6 +34,10 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -79,18 +82,26 @@ internal fun FastScrollIndex(
         }
     }
     val description = stringResource(R.string.contacts_index)
-    val colors = MaterialTheme.colorScheme
-    // The letters in a pill, the current one on a `primary` dot (docs/DESIGN_SYSTEM.md §13.8).
-    val pill = remember { PillBounds() }
+    // The letters in a liquid-glass pill, the current one on a `primary` dot
+    // (docs/DESIGN_SYSTEM.md §13.8, stage 10.2).
     val current by remember(listState) {
         derivedStateOf { currentSection(listState.firstVisibleItemIndex, currentHeaders) }
     }
     // Read by the letters in the draw phase: touching or scrolling redraws them and recomposes nothing.
     val highlighted = { if (touched != NONE) touched else current }
-    val pillColor = colors.surfaceContainer
     val pillPadding = with(LocalDensity.current) { MaterialTheme.spacing.small.toPx() }
     Layout(
         content = {
+            // The pill itself, measured to hug the letters (indexMeasurePolicy).
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .canonicalGlass(
+                        shape = RoundedCornerShape(50),
+                        tint = GlassTint.Surface,
+                        sampling = GlassSampling.Half,
+                    ),
+            )
             letters.forEachIndexed { index, letter ->
                 IndexLetter(letter, index, highlighted)
             }
@@ -99,7 +110,6 @@ internal fun FastScrollIndex(
             modifier
                 .fillMaxHeight()
                 .minimumInteractiveComponentSize()
-                .pill(pill, pillColor, pillPadding)
                 .indexTouch(count = letters.size, onSection = jumpTo, onRelease = { touched = NONE })
                 .clearAndSetSemantics {
                     contentDescription = description
@@ -117,7 +127,7 @@ internal fun FastScrollIndex(
                         true
                     }
                 },
-        measurePolicy = remember(pill) { indexMeasurePolicy(pill) },
+        measurePolicy = remember(pillPadding) { indexMeasurePolicy(pillPadding) },
     )
 }
 
@@ -173,11 +183,14 @@ private fun Modifier.indexTouch(
 
 /**
  * The letters stacked in the middle of the index's height, each centered in its width; where they do not all fit,
- * every n-th of them, spread over the whole height. With [pill], where they lie is kept there for [Modifier.pill].
+ * every n-th of them, spread over the whole height. The first measurable is the glass pill, measured to hug the
+ * shown letters with [pillPadding] beyond them and placed behind them.
  */
-private fun indexMeasurePolicy(pill: PillBounds? = null) =
+private fun indexMeasurePolicy(pillPadding: Float) =
     MeasurePolicy { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0, minWidth = 0)) }
+        val pillMeasurable = measurables.first()
+        val letterMeasurables = measurables.drop(1)
+        val placeables = letterMeasurables.map { it.measure(constraints.copy(minHeight = 0, minWidth = 0)) }
         val width = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
         val height = constraints.maxHeight
         val letterHeight = placeables.maxOfOrNull { it.height } ?: 0
@@ -185,43 +198,18 @@ private fun indexMeasurePolicy(pill: PillBounds? = null) =
         val shown = placeables.indices.filter { it % every == 0 }
         val step = if (every == 1) letterHeight.toFloat() else height.toFloat() / shown.size
         val top = (height - step * shown.size) / 2
-        pill?.let {
-            it.top = top
-            it.bottom = top + step * shown.size
-            it.width = placeables.maxOfOrNull { placeable -> maxOf(placeable.width, placeable.height) } ?: 0
-        }
+        val letterWidth = placeables.maxOfOrNull { maxOf(it.width, it.height) } ?: 0
+        val pillWidth = (letterWidth + pillPadding).roundToInt().coerceAtLeast(0)
+        val pillHeight = (step * shown.size + pillPadding * 2).roundToInt().coerceAtLeast(0)
+        val pill = pillMeasurable.measure(Constraints.fixed(pillWidth, pillHeight))
         layout(width, height) {
+            pill.place((width - pillWidth) / 2, (top - pillPadding).roundToInt())
             shown.forEachIndexed { position, index ->
                 val placeable = placeables[index]
                 val y = top + step * position + (step - placeable.height) / 2
                 placeable.place((width - placeable.width) / 2, y.roundToInt())
             }
         }
-    }
-
-/** Where the letters of the index lie: written while measuring, read while drawing. */
-private class PillBounds {
-    var top = 0f
-    var bottom = 0f
-    var width = 0
-}
-
-/** The index's pill in [color] around the letters ([bounds]), [padding] beyond them, read in draw. */
-private fun Modifier.pill(
-    bounds: PillBounds,
-    color: Color,
-    padding: Float,
-): Modifier =
-    drawBehind {
-        val width = bounds.width + padding
-        val height = bounds.bottom - bounds.top + padding * 2
-        if (bounds.bottom <= bounds.top) return@drawBehind
-        drawRoundRect(
-            color = color,
-            topLeft = Offset((size.width - width) / 2, bounds.top - padding),
-            size = Size(width, height),
-            cornerRadius = CornerRadius(width / 2),
-        )
     }
 
 /** The section whose header is the last at or above [firstVisibleItem], the list's top item. */

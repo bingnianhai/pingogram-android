@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -28,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import dev.kyralabs.pingogram.core.ui.glass.GlassCanonical
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassShapes
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
@@ -98,7 +99,7 @@ internal fun PingogramBottomSheet(
                     Modifier
                         .fillMaxWidth()
                         .canonicalGlass(
-                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                            shape = GlassShapes.SheetTop,
                             tint = GlassTint.Sheet,
                             sampling = GlassSampling.Fallback,
                         ),
@@ -110,8 +111,8 @@ internal fun PingogramBottomSheet(
                                 .padding(top = 12.dp, bottom = 8.dp)
                                 .size(width = 32.dp, height = 4.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    RoundedCornerShape(50),
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = GlassCanonical.DRAG_HANDLE_ALPHA),
+                                    GlassShapes.Pill,
                                 ),
                         )
                         content()

@@ -10,6 +10,7 @@ import dev.kyralabs.pingogram.core.domain.model.Proxy
 import dev.kyralabs.pingogram.core.domain.model.ProxyKind
 import dev.kyralabs.pingogram.core.domain.model.ProxyType
 import dev.kyralabs.pingogram.core.domain.model.SavedProxy
+import dev.kyralabs.pingogram.core.domain.repository.AccountGraphs
 import dev.kyralabs.pingogram.core.domain.repository.ProxyRepository
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
@@ -67,14 +69,22 @@ internal class ProxyEngine
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-        private val proxies: ProxyRepository,
+        // Provider, not the repository itself: this engine is a singleton
+        // and the repository is bound to the account active at injection
+        // time. Resolving per operation follows account switches instead
+        // of forever operating the first account's TDLib.
+        private val proxiesProvider: Provider<ProxyRepository>,
+        private val graphs: AccountGraphs,
     ) {
+        private val proxies: ProxyRepository get() = proxiesProvider.get()
+
         enum class Phase { DISCONNECTED, CONNECTING, CONNECTED, FAILED }
 
         data class EngineState(
             val phase: Phase = Phase.DISCONNECTED,
             val mode: ProxyMode = ProxyMode.APP_ONLY,
             val nodeName: String? = null,
+            val nodeKey: String? = null,
             val error: String? = null,
         )
 
@@ -86,9 +96,45 @@ internal class ProxyEngine
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val restoreAttempted = AtomicBoolean(false)
 
+        /** The TDLib entry this engine pointed at, so cleanup never disables a manual proxy. */
+        @Volatile private var lastPointed: Proxy? = null
+
+        /** Last successful connection, for rollback when a switch fails. */
+        @Volatile private var lastConnected: Triple<ProxyNode, ProxyMode, Set<String>>? = null
+
         init {
             ProxyVpnService.onRevoked = {
                 scope.launch { handleRevoked() }
+            }
+            // Account switch: the new account's TDLib must get the same
+            // entry (the mirror usually did it, but a failed mirror left
+            // the new account direct while the UI said connected), and a
+            // disconnected engine clears any stale local entry the mirror
+            // resurrected there.
+            scope.launch {
+                var first = true
+                graphs.activeSlot.collect {
+                    if (first) {
+                        first = false
+                        return@collect
+                    }
+                    mutex.withLock {
+                        withContext(Dispatchers.IO) {
+                            val pointed = lastPointed
+                            when {
+                                _state.value.phase == Phase.CONNECTED && pointed != null ->
+                                    runCatching {
+                                        pointTdlibAt(pointed, "sing-box · ${_state.value.nodeName}")
+                                    }.onFailure {
+                                        ProxyLog.log("engine", "切号后重指 TDLib 代理失败：${it.message}")
+                                    }
+                                _state.value.phase == Phase.DISCONNECTED ||
+                                    _state.value.phase == Phase.FAILED -> removeLocalTdlibEntry()
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -167,7 +213,8 @@ internal class ProxyEngine
                 }
                 return
             }
-            val node = saved.nodes.firstOrNull { it.name == saved.selectedName }
+            val node = saved.nodes.firstOrNull { it.identityKey == saved.selectedKey }
+                ?: saved.nodes.firstOrNull { it.name == saved.selectedName }
             if (node == null) {
                 ProxyLog.log("engine", "上次连接的节点已不在订阅中，无法恢复，清理残留")
                 store.save(saved.url, saved.nodes, saved.selectedName, connected = false)
@@ -198,8 +245,17 @@ internal class ProxyEngine
             connect(node, saved.mode, saved.customApps)
         }
 
-        private suspend fun connectLocked(node: ProxyNode, mode: ProxyMode, customApps: Set<String>) {
-            _state.value = EngineState(phase = Phase.CONNECTING, mode = mode, nodeName = node.name)
+        private suspend fun connectLocked(
+            node: ProxyNode,
+            mode: ProxyMode,
+            customApps: Set<String>,
+            allowRollback: Boolean = true,
+        ) {
+            val previous = lastConnected.takeIf { _state.value.phase == Phase.CONNECTED }
+            _state.value = EngineState(
+                phase = Phase.CONNECTING, mode = mode,
+                nodeName = node.name, nodeKey = node.identityKey,
+            )
             ProxyLog.log(
                 "engine",
                 "开始连接：模式=${modeLabel(mode)} 节点=${node.name} 协议=${node.protocol}" +
@@ -213,11 +269,18 @@ internal class ProxyEngine
                 check(mode != ProxyMode.CUSTOM || customApps.isNotEmpty()) {
                     "自定义模式还没有勾选任何应用，请先在应用列表里勾选要代理的应用"
                 }
-                SingBoxCore.stop()
-                ProxyVpnService.stop(context)
+                // Do not tear the old connection down first: switching node
+                // or mode kept a window where GLOBAL traffic went direct
+                // with no kill-switch. The core restart and openTun replace
+                // the TUN in place; only a switch away from TUN modes stops
+                // the VPN service, and a failure rolls back (below).
+                val tunNeeded = mode == ProxyMode.GLOBAL ||
+                    (mode == ProxyMode.CUSTOM && customApps.any { it != context.packageName })
+                if (!tunNeeded) ProxyVpnService.stop(context)
 
                 val tdlibDirect = node.tdlibKind != null && mode == ProxyMode.APP_ONLY
                 if (tdlibDirect) {
+                    SingBoxCore.stop()
                     stage = "设置 TDLib 代理"
                     ProxyLog.log("engine", "SOCKS5/MTProto 节点在仅本应用模式直走 TDLib，不启动核心")
                     pointTdlibAt(tdlibProxyOf(node), node.name)
@@ -255,9 +318,12 @@ internal class ProxyEngine
                             "sing-box · ${node.name}",
                         )
                     }
-                    if (mode == ProxyMode.APP_ONLY) {
+                    if (!tunNeeded) {
                         stage = "启动核心"
-                        SingBoxCore.start(context, config, expectSocks = true)
+                        SingBoxCore.start(
+                            context, config, expectSocks = true, tunMode = false,
+                            socksUser = socksUser, socksPassword = socksPassword,
+                        )
                     } else {
                         stage = "启动 VPN 服务"
                         check(vpnPrepareIntent() == null) {
@@ -265,7 +331,10 @@ internal class ProxyEngine
                         }
                         startVpnService()
                         stage = "启动核心（TUN）"
-                        SingBoxCore.start(context, config, expectSocks = true)
+                        SingBoxCore.start(
+                            context, config, expectSocks = true, tunMode = true,
+                            socksUser = socksUser, socksPassword = socksPassword,
+                        )
                     }
                 }
 
@@ -274,12 +343,17 @@ internal class ProxyEngine
                 if (saved != null) {
                     store.save(
                         saved.url, saved.nodes, node.name,
+                        selectedKey = node.identityKey,
                         mode = mode, customApps = customApps, connected = true,
                     )
                 } else {
                     ProxyLog.log("engine", "未找到订阅存档，连接状态未持久化（重启后不会自动恢复）")
                 }
-                _state.value = EngineState(phase = Phase.CONNECTED, mode = mode, nodeName = node.name)
+                lastConnected = Triple(node, mode, customApps)
+                _state.value = EngineState(
+                    phase = Phase.CONNECTED, mode = mode,
+                    nodeName = node.name, nodeKey = node.identityKey,
+                )
                 ProxyLog.log("engine", "连接成功：模式=${modeLabel(mode)} 节点=${node.name}")
                 ProxyLog.refreshCoreLog(context)
             } catch (e: CancellationException) {
@@ -289,9 +363,25 @@ internal class ProxyEngine
             } catch (e: Throwable) {
                 val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                 ProxyLog.log("engine", "连接失败（阶段：$stage）：$reason")
+                // Switching away from a working connection must not end in
+                // silent direct traffic: put the old connection back.
+                if (allowRollback && previous != null &&
+                    (previous.first.identityKey != node.identityKey || previous.second != mode)
+                ) {
+                    ProxyLog.log("engine", "切换失败，恢复之前的连接：${previous.first.name}")
+                    connectLocked(previous.first, previous.second, previous.third, allowRollback = false)
+                    if (_state.value.phase == Phase.CONNECTED) {
+                        _state.value = _state.value.copy(
+                            error = "切换失败（[$stage] $reason），已恢复之前的连接",
+                        )
+                        return
+                    }
+                }
                 cleanupAfterFailure()
+                lastConnected = null
                 _state.value = EngineState(
                     phase = Phase.FAILED, mode = mode, nodeName = node.name,
+                    nodeKey = node.identityKey,
                     error = "[$stage] $reason",
                 )
                 ProxyLog.refreshCoreLog(context)
@@ -314,6 +404,8 @@ internal class ProxyEngine
             if (saved != null && saved.connected) {
                 store.save(saved.url, saved.nodes, saved.selectedName, connected = false)
             }
+            lastConnected = null
+            lastPointed = null
             _state.value = EngineState(phase = Phase.DISCONNECTED, mode = _state.value.mode)
             ProxyLog.log("engine", "代理已断开，Telegram 直连")
         }
@@ -345,9 +437,12 @@ internal class ProxyEngine
                     if (saved != null && saved.connected) {
                         store.save(saved.url, saved.nodes, saved.selectedName, connected = false)
                     }
+                    lastConnected = null
+                    lastPointed = null
                     _state.value = EngineState(
                         phase = Phase.FAILED, mode = _state.value.mode,
                         nodeName = _state.value.nodeName,
+                        nodeKey = _state.value.nodeKey,
                         error = "VPN 权限被收回或被其他 VPN 占用，内置代理已停用，需要时请到代理页重新连接",
                     )
                 }
@@ -380,10 +475,17 @@ internal class ProxyEngine
         private suspend fun removeLocalTdlibEntry() {
             val listed: Outcome<ImmutableList<SavedProxy>>? =
                 withTimeoutOrNull(30_000) { proxies.proxies.first() }
+            // Only entries this engine created (named "sing-box · …"): a
+            // manual proxy the user pointed at 127.0.0.1:20808 themselves
+            // (their external proxy app) is theirs and is never deleted.
             val stale = (listed as? Outcome.Success)?.value?.filter {
                 it.proxy.server == "127.0.0.1" && it.proxy.port == SingBoxCore.SOCKS_PORT &&
-                    it.proxy.type.kind == ProxyKind.Socks5
+                    it.proxy.type.kind == ProxyKind.Socks5 && it.name.startsWith(LOCAL_ENTRY_PREFIX)
             }.orEmpty()
+            if (stale.any { it.isEnabled }) {
+                runCatching { tdlibCall("关闭残留本地代理") { proxies.disable() } }
+                    .onFailure { ProxyLog.log("engine", "关闭残留本地代理失败：${it.message}") }
+            }
             stale.forEach { entry ->
                 val outcome = runCatching {
                     tdlibCall("移除 TDLib 本地代理残留") { proxies.remove(entry.id) }
@@ -460,9 +562,14 @@ internal class ProxyEngine
             if (listed == null) {
                 ProxyLog.log("engine", "等待 TDLib 代理列表超时，直接尝试新增条目")
             }
+            // Reuse only an exact match or this engine's own entry: a manual
+            // entry at the same address with other credentials must not be
+            // edited out from under the user.
             val existing = (listed as? Outcome.Success)?.value?.firstOrNull {
-                it.proxy.server == proxy.server && it.proxy.port == proxy.port &&
-                    it.proxy.type.kind == proxy.type.kind
+                it.proxy == proxy ||
+                    (it.proxy.server == proxy.server && it.proxy.port == proxy.port &&
+                        it.proxy.type.kind == proxy.type.kind &&
+                        it.name.startsWith(LOCAL_ENTRY_PREFIX))
             }
             val outcome: Outcome<*> = when {
                 existing == null -> {
@@ -481,10 +588,27 @@ internal class ProxyEngine
             if (outcome is Outcome.Failure) {
                 throw IllegalStateException("TDLib 设置代理失败：${describe(outcome.error)}")
             }
+            lastPointed = proxy
             ProxyLog.log("engine", "TDLib 代理已启用")
         }
 
+        /**
+         * Disables TDLib's proxy only when the enabled entry is this
+         * engine's own. Disconnecting/failing must never switch off a
+         * manual proxy (e.g. the user's external app) on any account.
+         */
         private suspend fun disableTdlib() {
+            val listed: Outcome<ImmutableList<SavedProxy>>? =
+                withTimeoutOrNull(30_000) { proxies.proxies.first() }
+            val enabled = (listed as? Outcome.Success)?.value?.firstOrNull { it.isEnabled }
+            val ours = enabled != null &&
+                (enabled.proxy == lastPointed || enabled.name.startsWith(LOCAL_ENTRY_PREFIX))
+            if (!ours) {
+                if (enabled != null) {
+                    ProxyLog.log("engine", "当前启用的不是内置代理条目，不关闭用户的手动代理")
+                }
+                return
+            }
             val outcome = tdlibCall("关闭 TDLib 代理") { proxies.disable() }
             if (outcome is Outcome.Failure) {
                 throw IllegalStateException("TDLib 关闭代理失败：${describe(outcome.error)}")
@@ -501,6 +625,11 @@ internal class ProxyEngine
             is DomainError.FloodWait -> "请求过于频繁，请 ${error.seconds} 秒后重试"
             is DomainError.Unknown -> "TDLib 错误（code=${error.code}）"
             else -> error.javaClass.simpleName
+        }
+
+        private companion object {
+            /** Name prefix of TDLib entries this engine creates. */
+            const val LOCAL_ENTRY_PREFIX = "sing-box · "
         }
 
         private fun modeLabel(mode: ProxyMode): String = when (mode) {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.ui.graphics.Color
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -215,6 +216,12 @@ private fun MembersSearchField(
             searchBarState = rememberSearchBarState(),
             onSearch = { keyboard?.hide() },
             modifier = Modifier.fillMaxWidth(),
+            // Transparent: the glass Surface is the field's container.
+            colors =
+                SearchBarDefaults.inputFieldColors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                ),
             placeholder = { Text(stringResource(R.string.chat_info_members_search)) },
             leadingIcon = { Icon(painterResource(UiR.drawable.ic_search), contentDescription = null) },
             trailingIcon =

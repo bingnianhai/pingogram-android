@@ -112,6 +112,9 @@ class AuthViewModel internal constructor(
     /** The success handling of a request that TDLib answered before reporting the step it led to. */
     private var awaitingStep: (() -> Unit)? = null
 
+    /** Gives up waiting for that step ([awaitStep]); null while nothing waits. */
+    private var awaitingStepTimeout: Job? = null
+
     init {
         viewModelScope.launch { authRepository.authStep.collect(::onAuthStep) }
         viewModelScope.launch {
@@ -210,8 +213,27 @@ class AuthViewModel internal constructor(
     private fun completeAwaitedStep() {
         val onSuccess = awaitingStep ?: return
         awaitingStep = null
+        awaitingStepTimeout?.cancel()
+        awaitingStepTimeout = null
         update { it.copy(pendingAction = null) }
         onSuccess()
+    }
+
+    /**
+     * Waits for the step [onSuccess] belongs to, but not forever: a request TDLib
+     * accepted without reporting a new step (a resent code of the same type, an
+     * unchanged state) used to leave [AuthModel.pendingAction] set for good, every
+     * button spinning or blocked until the process was killed. Past the timeout the
+     * success handling runs against the step already shown, which is the current one.
+     */
+    private fun awaitStep(onSuccess: () -> Unit) {
+        awaitingStep = onSuccess
+        awaitingStepTimeout?.cancel()
+        awaitingStepTimeout =
+            viewModelScope.launch {
+                delay(AWAITING_STEP_TIMEOUT_MILLIS)
+                completeAwaitedStep()
+            }
     }
 
     private fun onWaitCode(step: AuthStep.WaitCode) {
@@ -352,7 +374,7 @@ class AuthViewModel internal constructor(
             inputFeedback(AuthAction.SignInWithPasskey, outcome)
             val moveOn = { update { it.copy(editingPhone = false) } }
             if (outcome is Outcome.Success && stepCount == stepsBefore) {
-                awaitingStep = moveOn
+                awaitStep(moveOn)
                 return@launch
             }
             update { it.copy(pendingAction = null) }
@@ -712,7 +734,7 @@ class AuthViewModel internal constructor(
             val outcome = request()
             inputFeedback(action, outcome)
             if (outcome is Outcome.Success && awaitsStep && stepCount == stepsBefore) {
-                awaitingStep = onSuccess
+                awaitStep(onSuccess)
                 return@launch
             }
             update { it.copy(pendingAction = null) }
@@ -849,3 +871,6 @@ private val InputChecks =
 
 /** The saved state's key of [AuthViewModel.demoDialog]. */
 private const val DEMO_DIALOG_KEY = "auth_demo_dialog"
+
+/** How long a successful request waits for TDLib's next step before settling on the current one. */
+private const val AWAITING_STEP_TIMEOUT_MILLIS = 5_000L

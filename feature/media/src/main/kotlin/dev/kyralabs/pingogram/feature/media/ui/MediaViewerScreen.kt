@@ -4,8 +4,6 @@ import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,7 +42,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,17 +169,29 @@ internal fun MediaViewerScreen(
         val zoom = remember { ZoomState() }
         val zoomed by remember(zoom) { derivedStateOf { zoom.isZoomed } }
         val commentsOpen = content != null && content.comments !is MediaCommentsState.Closed
-        var moreOpen by remember { mutableStateOf(false) }
+        var moreOpen by rememberSaveable { mutableStateOf(false) }
         // Stage 8.0 双指清屏 + 长按两侧调速锁定（与刷视频流共用覆盖层）。
         val immersive = rememberDouyinImmersiveState()
         // Stage 9.2 返回分层：评论抽屉/菜单/清屏开着时返回先关覆盖层回图片界面，
         // 页面级预测返回禁用；都关了再返回才退媒体页回对话。
-        val overlayOpen = commentsOpen || moreOpen || immersive.clearScreen
+        // R03: switching to the original chrome drops the Douyin overlays with it;
+        // otherwise invisible state eats the first back press in the original UI.
+        LaunchedEffect(douyin) {
+            if (!douyin) {
+                immersive.clearScreen = false
+                immersive.clearSpeedsOpen = false
+                moreOpen = false
+                if (commentsOpen) onEvent(MediaViewerEvent.CloseComments)
+            }
+        }
+        val overlayOpen = commentsOpen || moreOpen || immersive.clearScreen || immersive.clearSpeedsOpen
         PredictiveBackDismiss(dismiss, onBack, enabled = !overlayOpen)
         BackHandler(enabled = overlayOpen) {
             when {
                 commentsOpen -> onEvent(MediaViewerEvent.CloseComments)
                 moreOpen -> moreOpen = false
+                // R02: the clear-screen speed menu closes before clear-screen itself.
+                immersive.clearSpeedsOpen -> immersive.clearSpeedsOpen = false
                 else -> immersive.clearScreen = false
             }
         }
@@ -204,17 +216,20 @@ internal fun MediaViewerScreen(
         // 抖音版视频循环：播到尾（playing→停且进度≈1）自动重播。播放层另有 setLoopVideos
         // 可由 ViewModel 接线走 Exo REPEAT_MODE_ONE（无缝）；此处 UI 兜底保证抖音版必循环、
         // 原版播一次不回归。用户恰在 ≥99.9% 处暂停会被当作播完重播（极小概率，已注明）。
-        var wasPlaying by remember { mutableStateOf(false) }
+        // Keyed by the item that was playing: flipping to another page that happens
+        // to sit paused at its end must not replay it.
+        var wasPlayingId by remember { mutableLongStateOf(Long.MIN_VALUE) }
         val playbackNow = content?.playback
-        LaunchedEffect(douyin, playbackNow?.messageId, playbackNow?.isPlaying) {
+        LaunchedEffect(douyin, playbackNow?.chatId, playbackNow?.messageId, playbackNow?.isPlaying) {
             val pb = playbackNow
             if (
-                douyin && pb != null && wasPlaying && !pb.isPlaying && pb.showsFrame &&
-                pb.progress() >= 0.999f && content.current.media is ViewerMedia.Clip
+                douyin && pb != null && wasPlayingId == pb.messageId && !pb.isPlaying && pb.showsFrame &&
+                pb.progress() >= 0.999f && content.current.messageId == pb.messageId &&
+                content.current.media is ViewerMedia.Clip
             ) {
                 onEvent(MediaViewerEvent.PlayPause)
             }
-            wasPlaying = pb?.isPlaying == true
+            wasPlayingId = if (pb?.isPlaying == true) pb.messageId else Long.MIN_VALUE
         }
         val scrim = MaterialTheme.colorScheme.scrim
         // Stage 6.1 (owner: 媒体页也是): the pages themselves are the recorded backdrop, so the
@@ -251,7 +266,7 @@ internal fun MediaViewerScreen(
                                 content.playback,
                                 onEvent,
                                 modifier = Modifier.testTag(MEDIA_VIEWER_SETTLED_TEST_TAG),
-                                actions = actionsOf(content, onEvent),
+                                actions = actionsOf(content, onEvent) { immersive.lockedSpeed = it.takeIf { s -> s != 1f } },
                                 canPictureInPicture = canPictureInPicture,
                             )
                         }
@@ -283,6 +298,8 @@ internal fun MediaViewerScreen(
                                 pagingEnabled = !commentsOpen && !moreOpen,
                                 onDoubleTapHeart = onDoubleTapHeart,
                                 onLongPress = { if (immersive.adjustingSpeed == null) moreOpen = true },
+                                clearScreen = immersive.clearScreen,
+                                clearExitedAtMillis = immersive.clearExitedAtMillis,
                             )
                         }
                         DouyinChrome(
@@ -309,7 +326,7 @@ internal fun MediaViewerScreen(
                             Icon(
                                 painter = painterResource(UiR.drawable.ic_favorite_filled),
                                 contentDescription = null,
-                                tint = Color(0xFFFE2C55),
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(96.dp),
                             )
                         }
@@ -334,7 +351,7 @@ internal fun MediaViewerScreen(
                 }
             }
             CompositionLocalProvider(LocalGlassBackdrop provides mediaBackdrop) {
-                ViewerZoomIndicator(zoom, visible = chrome.visible && !immersive.clearScreen)
+                ViewerZoomIndicator(zoom, visible = chrome.visible && (!douyin || !immersive.clearScreen))
             }
         }
         if (content != null) ViewerDialogs(content, onEvent)
@@ -348,12 +365,20 @@ internal fun MediaViewerScreen(
 private fun actionsOf(
     content: MediaViewerUiState.Content,
     onEvent: (MediaViewerEvent) -> Unit,
+    onSpeedChosen: (Float) -> Unit = {},
 ): @Composable () -> Unit {
     val media = content.current.media
     val file = ItemFile(media.fileId, content.files[media.fileId])
     val speed = content.actions.speed.takeIf { media is ViewerMedia.Clip }
     return {
-        ViewerToolbar(content.actions, photoFileId = (media as? ViewerMedia.Image)?.fileId, file, speed, onEvent)
+        ViewerToolbar(
+            content.actions,
+            photoFileId = (media as? ViewerMedia.Image)?.fileId,
+            file,
+            speed,
+            onEvent,
+            onSpeedChosen = onSpeedChosen,
+        )
     }
 }
 
@@ -427,6 +452,8 @@ private fun ViewerContent(
     pagingEnabled: Boolean = true,
     onDoubleTapHeart: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
+    clearScreen: Boolean = false,
+    clearExitedAtMillis: Long = 0L,
 ) {
     OpenMediaTraceEffect(shown = state is MediaViewerUiState.Content)
     when (state) {
@@ -462,6 +489,8 @@ private fun ViewerContent(
                 pagingEnabled = pagingEnabled,
                 onDoubleTapHeart = onDoubleTapHeart,
                 onLongPress = onLongPress,
+                clearScreen = clearScreen,
+                clearExitedAtMillis = clearExitedAtMillis,
             )
         }
     }
@@ -515,6 +544,8 @@ private fun MediaPager(
     pagingEnabled: Boolean = true,
     onDoubleTapHeart: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
+    clearScreen: Boolean = false,
+    clearExitedAtMillis: Long = 0L,
 ) {
     val zoomed by remember(zoom) { derivedStateOf { zoom.isZoomed } }
     val pagerState = rememberViewerPagerState(content.currentIndex, content.items)
@@ -524,13 +555,13 @@ private fun MediaPager(
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val turn: suspend (Int) -> Unit = { pagerState.animateScrollToPage(it, animationSpec = spec) }
     // Stage 7.4：抖音版横滑跟手横移量（px，draw 阶段读不重组）；松手翻页/回正后归零。
-    val swipeOffset = remember { Animatable(0f) }
+    val swipeOffset = remember { mutableFloatStateOf(0f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // 横滑与竖滑同一把锁：缩放（横滑先平移图片、不切页）、评论抽屉/菜单打开时都不切。
     val horizontalEnabled = douyin && !zoomed && pagingEnabled
     LaunchedEffect(horizontalEnabled) {
         // 手势中途被锁（缩放/抽屉/切原版）时横移量直接归零，不留半截偏移。
-        if (!horizontalEnabled) swipeOffset.snapTo(0f)
+        if (!horizontalEnabled) swipeOffset.floatValue = 0f
     }
     // Stage 7.0：抖音版竖滑（VerticalPager）翻全聊天媒体，原版横滑；同一 PagerState，
     // 切换样式不丢当前页/播放进度。缩放时锁页；评论抽屉打开时锁页（pagingEnabled=false）。
@@ -540,7 +571,13 @@ private fun MediaPager(
         val item = content.items[page]
         val isShown = item.messageId == shownId
         val pageZoom = zoom.takeIf { isShown && item.media is ViewerMedia.Image && !item.isHidden }
-        val onTap = if (douyin) douyinPageTap(item, onEvent) else pageTap(item, chrome, onEvent)
+        // In clear-screen a tap only exits clear-screen (the immersive layer);
+        // it must not also pause, and the second tap of a double-tap right after
+        // exiting must not heart/pause either.
+        val tapSuppressed = clearScreen ||
+            (clearExitedAtMillis > 0L && System.currentTimeMillis() - clearExitedAtMillis < 400L)
+        val rawTap = if (douyin) douyinPageTap(item, onEvent) else pageTap(item, chrome, onEvent)
+        val onTap: () -> Unit = if (tapSuppressed) ({}) else rawTap
         val info = PageInfo(item, page, content.items.size, content.count?.positionOf(page))
         val playback = content.playback?.takeIf { it.messageId == item.messageId }
         val onHold = { held: Boolean -> onEvent(MediaViewerEvent.HoldLivePhoto(item.messageId, held)) }
@@ -583,8 +620,8 @@ private fun MediaPager(
             onHold = onHold.takeIf { item.isLivePhoto },
             // 抖音版长按开菜单，与拖出文件手势冲突，故抖音版不拖出。
             onDragOut = if (douyin) null else dragOut.forPage(content.files, item, isShown) { content.actions.value.canSave },
-            onDoubleTap = onDoubleTapHeart.takeIf { douyin && isShown },
-            onLongPress = onLongPress.takeIf { douyin && isShown },
+            onDoubleTap = onDoubleTapHeart.takeIf { douyin && isShown && !clearScreen },
+            onLongPress = onLongPress.takeIf { douyin && isShown && !clearScreen },
         )
     }
     val baseModifier =
@@ -594,7 +631,7 @@ private fun MediaPager(
         if (douyin) {
             baseModifier
                 .douyinHorizontalSwipe(horizontalEnabled, rtl, pagerState, swipeOffset, scope)
-                .graphicsLayer { translationX = swipeOffset.value }
+                .graphicsLayer { translationX = swipeOffset.floatValue }
         } else {
             baseModifier
         }
@@ -650,7 +687,7 @@ private fun Modifier.douyinHorizontalSwipe(
     enabled: Boolean,
     rtl: Boolean,
     pagerState: PagerState,
-    offset: Animatable<Float, AnimationVector1D>,
+    offset: androidx.compose.runtime.MutableFloatState,
     scope: CoroutineScope,
 ): Modifier = pointerInput(enabled, rtl) {
     if (!enabled) return@pointerInput
@@ -702,15 +739,16 @@ private fun Modifier.douyinHorizontalSwipe(
                                         } else {
                                             claimed = true
                                             // 回弹动画未完就再抓：以当前横移为基准，不跳变。
-                                            claimBase = offset.value - total.x
+                                            claimBase = offset.floatValue - total.x
                                         }
                                     }
                                 }
                             }
                             if (claimed && tracking) {
                                 change.consume()
-                                val follow = followOffset(claimBase + total.x, total.x, rtl, pagerState, size.width)
-                                scope.launch { offset.snapTo(follow) }
+                                // Direct state write per frame; no coroutine per move event.
+                                offset.floatValue =
+                                    followOffset(claimBase + total.x, total.x, rtl, pagerState, size.width)
                             }
                         }
                     }
@@ -726,7 +764,11 @@ private fun Modifier.douyinHorizontalSwipe(
                         abs(total.x) >= maxOf(turnDistancePx, size.width * TURN_WIDTH_FRACTION)
                     val turning = released && target in 0 until pagerState.pageCount && (dragged || flung)
                     scope.launch {
-                        offset.animateTo(0f, if (turning) pagePushProgressSpec else pagePopProgressSpec)
+                        androidx.compose.animation.core.animate(
+                            initialValue = offset.floatValue,
+                            targetValue = 0f,
+                            animationSpec = if (turning) pagePushProgressSpec else pagePopProgressSpec,
+                        ) { value, _ -> offset.floatValue = value }
                     }
                     if (turning) {
                         scope.launch {

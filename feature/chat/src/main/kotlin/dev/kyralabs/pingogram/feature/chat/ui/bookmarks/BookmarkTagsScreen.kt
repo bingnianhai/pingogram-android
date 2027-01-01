@@ -45,7 +45,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.animateItem
 import dev.kyralabs.pingogram.core.ui.component.dragHandle
 import dev.kyralabs.pingogram.core.ui.component.rememberItemMotion
@@ -56,9 +55,10 @@ import dev.kyralabs.pingogram.core.ui.text.isDebuggable
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import kotlinx.coroutines.launch
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 
 /** Editing the bookmarks' tags: hoists [BookmarkTagsViewModel] and shows its snackbars; [onBack] leaves it. */
 @Composable
@@ -112,9 +112,9 @@ internal fun BookmarkTagsScreen(
 ) {
     val content = state as? BookmarkTagsUiState.Content
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // Stage 10.2: plain-surface root (clear over a global wallpaper),
+        // opaque so the whole page slides as one layer.
+        modifier = modifier.chatPageBackground(),
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
         // keeps the color it had on that container.
         containerColor = Color.Transparent,
@@ -151,7 +151,11 @@ internal fun BookmarkTagsScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
             )
         },
     ) { padding ->
@@ -252,7 +256,7 @@ private fun Modifier.rowPadding(): Modifier = padding(horizontal = MaterialTheme
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TagsEmpty() {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s26,
         title = stringResource(R.string.bookmark_tags_empty_title),
         body = stringResource(R.string.bookmark_tags_empty_body),

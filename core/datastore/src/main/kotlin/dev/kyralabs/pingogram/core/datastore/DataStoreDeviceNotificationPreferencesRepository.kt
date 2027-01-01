@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.domain.model.DeviceNotificationPreferences
@@ -20,8 +19,9 @@ import javax.inject.Singleton
 
 /**
  * [DeviceNotificationPreferencesRepository] in the app's settings, a Preferences DataStore ([SettingsDataStore]).
- * A file that cannot be read and missing keys read as the defaults ([DeviceNotificationPreferences]): message
- * notifications on, channels' off.
+ * Missing keys read as the defaults ([DeviceNotificationPreferences]): message notifications on, channels' off.
+ * A file that cannot be read, or a value of the wrong type, reads as all off: corruption must not resurrect
+ * notifications the user may have turned off.
  */
 @Singleton
 class DataStoreDeviceNotificationPreferencesRepository
@@ -31,7 +31,6 @@ class DataStoreDeviceNotificationPreferencesRepository
     ) : DeviceNotificationPreferencesRepository {
         override val preferences: Flow<DeviceNotificationPreferences> =
             dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
                 .map { stored ->
                     val defaults = DeviceNotificationPreferences()
                     DeviceNotificationPreferences(
@@ -40,7 +39,23 @@ class DataStoreDeviceNotificationPreferencesRepository
                         channelNotificationsEnabled =
                             stored[CHANNEL_NOTIFICATIONS] ?: defaults.channelNotificationsEnabled,
                     )
-                }.distinctUntilChanged()
+                }
+                // Corrupt/unreadable reads as all-off (fail closed), unlike
+                // missing keys, which take the defaults. The catch sits
+                // after the map: a wrong-typed value throws inside it.
+                .catch { error ->
+                    if (error is IOException || error is ClassCastException) {
+                        emit(
+                            DeviceNotificationPreferences(
+                                messageNotificationsEnabled = false,
+                                channelNotificationsEnabled = false,
+                            ),
+                        )
+                    } else {
+                        throw error
+                    }
+                }
+                .distinctUntilChanged()
 
         override suspend fun setMessageNotificationsEnabled(enabled: Boolean): Outcome<Unit> =
             save { it[MESSAGE_NOTIFICATIONS] = enabled }
@@ -52,7 +67,8 @@ class DataStoreDeviceNotificationPreferencesRepository
             try {
                 dataStore.edit(edit)
                 Outcome.Success(Unit)
-            } catch (error: IOException) {
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Settings not saved: ${error.message}"))
             }
     }

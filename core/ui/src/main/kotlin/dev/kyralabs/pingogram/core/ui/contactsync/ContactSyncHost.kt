@@ -8,7 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +51,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.net.toUri
 import dev.kyralabs.pingogram.core.ui.R
 import dev.kyralabs.pingogram.core.ui.component.PingogramBottomSheet
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.errorMessage
@@ -254,11 +257,13 @@ fun ContactSyncTurnOffDialog(
 @Composable
 private fun ContactsBadge(modifier: Modifier = Modifier) {
     val size = MaterialTheme.sizes.headlineBadge
+    val badgeShape = MaterialShapes.Cookie9Sided.toShape()
     Box(
         modifier =
             modifier
                 .size(size)
-                .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                .clip(badgeShape)
+                .canonicalGlass(shape = badgeShape, tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Fallback),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

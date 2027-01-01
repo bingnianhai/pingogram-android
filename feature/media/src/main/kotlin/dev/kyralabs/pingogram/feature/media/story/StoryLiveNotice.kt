@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.media.story
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,7 +86,7 @@ private fun LiveBadge() {
     Box(
         Modifier
             .size(MaterialTheme.sizes.headlineBadge)
-            .background(colors.errorContainer, MaterialShapes.Cookie9Sided.toShape()),
+            .canonicalGlass(shape = MaterialShapes.Cookie9Sided.toShape(), tint = GlassTint.Error, sampling = GlassSampling.Half),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(UiR.drawable.ic_live_tv), contentDescription = null, tint = colors.onErrorContainer)

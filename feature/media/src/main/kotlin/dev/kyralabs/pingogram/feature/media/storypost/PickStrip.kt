@@ -1,8 +1,9 @@
 package dev.kyralabs.pingogram.feature.media.storypost
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import androidx.compose.material3.Text
@@ -226,7 +227,7 @@ private fun PickTile(
     val shape = MaterialTheme.shapes.large
     val description = tileDescription(pick, position)
     val actions = tileActions(pick.key, position, onEvent)
-    val ring = if (selected) Modifier.border(sizes.avatarRing, MaterialTheme.colorScheme.primary, shape) else Modifier
+    val ring = if (selected) Modifier.canonicalGlass(shape = shape, tint = GlassTint.Selected, sampling = GlassSampling.Half) else Modifier
     Box(
         modifier
             .width(sizes.panelSticker)

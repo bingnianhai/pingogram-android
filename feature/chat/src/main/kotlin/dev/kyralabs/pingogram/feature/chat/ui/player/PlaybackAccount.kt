@@ -37,6 +37,8 @@ internal class PlaybackAccount(
     /** Stage 8.9: fetches a favourite's message in its own chat; the active account's slot keys favourites. */
     val messages: () -> MessageRepository,
     val activeSlot: suspend () -> Int,
+    /** The active account's slot, then every switch: favourites belong to the slot, not the process. */
+    val activeSlots: Flow<Int>,
 )
 
 /**

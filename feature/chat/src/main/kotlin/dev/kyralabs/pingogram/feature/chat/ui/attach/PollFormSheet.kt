@@ -50,6 +50,7 @@ import dev.kyralabs.pingogram.feature.chat.ui.ChatEvent
 import dev.kyralabs.pingogram.feature.chat.ui.composer.ScheduleDialog
 import dev.kyralabs.pingogram.feature.chat.ui.composer.SendButton
 import dev.kyralabs.pingogram.feature.chat.ui.preview.AttachPreviewData
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassOutlinedFieldColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -201,6 +202,7 @@ internal fun ColumnScope.PollForm(
         item(key = QUESTION) {
             FormItem {
                 OutlinedTextField(
+                    colors = chatGlassOutlinedFieldColors(),
                     state = editor.question,
                     modifier = fieldModifier,
                     label = { Text(stringResource(R.string.poll_question)) },
@@ -213,6 +215,7 @@ internal fun ColumnScope.PollForm(
         item(key = DESCRIPTION) {
             FormItem {
                 OutlinedTextField(
+                    colors = chatGlassOutlinedFieldColors(),
                     state = editor.description,
                     modifier = fieldModifier,
                     label = { Text(stringResource(R.string.poll_description)) },

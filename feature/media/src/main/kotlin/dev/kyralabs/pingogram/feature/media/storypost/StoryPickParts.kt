@@ -1,8 +1,8 @@
 package dev.kyralabs.pingogram.feature.media.storypost
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -127,8 +127,7 @@ internal fun NumberBadge(
     Box(
         modifier
             .sizeIn(minWidth = size, minHeight = size)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
+            .canonicalGlass(shape = CircleShape, tint = GlassTint.Primary, sampling = GlassSampling.Half)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
@@ -154,8 +153,7 @@ internal fun DurationLabel(
         color = colors.onMediaOverlay,
         modifier =
             modifier
-                .clip(CircleShape)
-                .background(colors.mediaOverlay)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                 .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall)
                 .clearAndSetSemantics {},
     )
@@ -186,7 +184,6 @@ internal fun AddMoreTile(onClick: () -> Unit) {
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(MaterialTheme.sizes.avatarRing, MaterialTheme.colorScheme.outline),
         modifier = Modifier.width(MaterialTheme.sizes.panelSticker).aspectRatio(TILE_ASPECT_RATIO),
     ) {
         Column(

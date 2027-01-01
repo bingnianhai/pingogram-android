@@ -475,4 +475,34 @@
     <!-- "Open" while Android System WebView is too old to run Mini Apps; its action opens WebView's app page -->
     <string name="mini_apps_webview_outdated">Update Android System WebView to open Mini Apps</string>
     <string name="mini_apps_update_webview">Update</string>
+    <!-- Music player (MusicVinylPlayer). -->
+    <string name="music_collapse_player">Collapse player</string>
+    <string name="music_audio">Audio</string>
+    <string name="music_favourite">Favourite</string>
+    <string name="music_unfavourite">Remove from favourites</string>
+    <string name="music_play">Play</string>
+    <string name="music_pause">Pause</string>
+    <string name="music_previous">Previous track</string>
+    <string name="music_next">Next track</string>
+    <string name="music_playlist">Playlist</string>
+    <string name="music_mode_single_loop">Repeat one</string>
+    <string name="music_mode_list_loop">Repeat all</string>
+    <string name="music_mode_shuffle">Shuffle</string>
+    <string name="music_mode_reverse">Reverse list</string>
+    <string name="music_now_playing">Now playing</string>
+    <string name="music_favourites">Favourites</string>
+    <string name="music_queue_empty">No tracks in the queue yet</string>
+    <string name="music_favourites_empty">No favourites yet. Tap the heart on the player to add one.</string>
+    <string name="music_seek">Playback position</string>
+    <!-- Local identity editor (LocalIdentityEditDialog, stage 9.6). -->
+    <string name="local_identity_title">Edit locally</string>
+    <string name="local_identity_note">Only shown on this phone. The other person and the server never see it. Blank fields keep the real value.</string>
+    <string name="local_identity_pick_avatar">Pick avatar from album</string>
+    <string name="local_identity_change_avatar">Change avatar</string>
+    <string name="local_identity_remove_avatar">Remove avatar</string>
+    <string name="local_identity_name">Display name</string>
+    <string name="local_identity_bio">Bio</string>
+    <string name="local_identity_restore">Restore original</string>
+    <string name="local_identity_save">Save</string>
+    <string name="local_identity_cancel">Cancel</string>
 </resources>

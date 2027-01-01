@@ -66,7 +66,9 @@ import dev.kyralabs.pingogram.core.navigation.ContactsRoute
 import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.glass.GlassIconButton
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassBackdrop
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.GlassSettings
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassBackdropSource
 import dev.kyralabs.pingogram.core.ui.glass.glassContentSource
 import dev.kyralabs.pingogram.core.ui.glass.rememberGlassBackdrop
 import dev.kyralabs.pingogram.core.ui.component.plusTop
@@ -156,54 +158,71 @@ internal fun ContactsScreen(
     // Stage 2.6 floating layer: body recorded, header/action group sample it.
     // Stage 3.2 perf: one recording (the list's), header samples it too.
     val listBackdrop = rememberGlassBackdrop()
+    // Stage 10.2 page rule, same as the chat list: a set global
+    // wallpaper shows and the glass rows refract it; with none (or a
+    // wallpaper that failed to decode) the page is the plain theme
+    // surface and rows sample a recorded solid layer.
+    val solidPage = !GlassSettings.hasCustomBackgroundBitmap
+    val pageSurface = MaterialTheme.colorScheme.surface
+    val pageBackdrop = rememberGlassBackdrop()
+    val inheritedBackdrop = LocalGlassBackdrop.current
     // The action group's full height, reported from its layout, so the
     // body's translation can include the part beyond the title morph.
     val actionGroupHeightPx = remember { floatArrayOf(0f) }
-    Scaffold(
-        modifier = modifier.glassAuroraBackground().nestedScroll(pullReveal.connection), // stage 4.7: opaque page root (see ChatListScreen)
-        // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
-        // keeps the color it had on that container.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        topBar = {
-            CompositionLocalProvider(LocalGlassBackdrop provides listBackdrop) {
-                ContactsTopBar(
-                    state.content,
-                    scrollBehavior,
-                    pullReveal,
-                    { actionGroupHeightPx[0] = it.toFloat() },
-                    searchFocus,
-                    onOpenMyQrCode,
-                    onScanQrCode,
-                ) {
-                    onEvent(ContactsEvent.Invite)
+    Box {
+        if (solidPage) {
+            Box(Modifier.fillMaxSize().glassBackdropSource(pageBackdrop).background(pageSurface))
+        }
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides if (solidPage) pageBackdrop else inheritedBackdrop,
+        ) {
+        Scaffold(
+            modifier = modifier.glassPageBackground().nestedScroll(pullReveal.connection),
+            // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
+            // keeps the color it had on that container.
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            topBar = {
+                CompositionLocalProvider(LocalGlassBackdrop provides listBackdrop) {
+                    ContactsTopBar(
+                        state.content,
+                        scrollBehavior,
+                        pullReveal,
+                        { actionGroupHeightPx[0] = it.toFloat() },
+                        searchFocus,
+                        onOpenMyQrCode,
+                        onScanQrCode,
+                    ) {
+                        onEvent(ContactsEvent.Invite)
+                    }
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            contentWindowInsets = screenContentWindowInsets(),
+        ) { innerPadding ->
+            // Stage 4.0: the body translates down by the reveal (title morph +
+            // action group) in its graphics layer; layout never moves per frame.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = pullReveal.revealPx + actionGroupHeightPx[0] * pullReveal.fraction
+                    },
+            ) {
+                ContentSheet(
+                    innerPadding.withTop(0.dp),
+                    Modifier.consumeWindowInsets(innerPadding),
+                    // Stage 9.3: no veil (same as the chat list) — the
+                    // sheet's top edge read as an occluding band across
+                    // the header; page background continuous, glass rows
+                    // carry their own tint.
+                    color = if (solidPage) pageSurface else Color.Transparent,
+                    surround = if (solidPage) pageSurface else Color.Transparent,
+                ) { contentPadding ->
+                    ContactsBody(state, syncControls, callbacks, listState, contentPadding.plusTopOf(innerPadding), listBackdrop)
                 }
             }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        contentWindowInsets = screenContentWindowInsets(),
-    ) { innerPadding ->
-        // Stage 4.0: the body translates down by the reveal (title morph +
-        // action group) in its graphics layer; layout never moves per frame.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationY = pullReveal.revealPx + actionGroupHeightPx[0] * pullReveal.fraction
-                },
-        ) {
-            ContentSheet(
-                innerPadding.withTop(0.dp),
-                Modifier.consumeWindowInsets(innerPadding),
-                // Stage 9.3: no veil (same as the chat list) — the
-                // sheet's top edge read as an occluding band across
-                // the header; wallpaper/aurora continuous, glass rows
-                // carry their own tint.
-                color = Color.Transparent,
-                surround = Color.Transparent, // stage 6.7: no grey corner marks over the wallpaper
-            ) { contentPadding ->
-                ContactsBody(state, syncControls, callbacks, listState, contentPadding.plusTopOf(innerPadding), listBackdrop)
-            }
+        }
         }
     }
     state.deleteDialog?.let { dialog ->
@@ -297,7 +316,7 @@ private fun TopBarAction(
             size = tabHeaderActionSize() - 12.dp, // stage2.2: 36dp, as Chats header
             modifier = modifier.semantics { contentDescription = label },
         ) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(MaterialTheme.sizes.inlineIcon))
         }
     }
 }

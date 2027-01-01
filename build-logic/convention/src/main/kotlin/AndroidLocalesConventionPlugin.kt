@@ -28,7 +28,7 @@ class AndroidLocalesConventionPlugin : Plugin<Project> {
             val stringFiles =
                 files(
                     rootProject.layout.projectDirectory.asFileTree.matching {
-                        include("**/src/*/res/values*/strings.xml")
+                        include("**/src/*/res/values*/strings*.xml")
                         exclude("**/build/**", "build-logic/**", "**/src/test/**", "**/src/androidTest/**")
                     },
                 )

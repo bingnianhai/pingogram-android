@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.profile.chatinfo.welcome
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import dev.kyralabs.pingogram.core.domain.model.FormattedText
 import dev.kyralabs.pingogram.core.domain.model.Photo
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.link.rememberAppLinkListener
 import dev.kyralabs.pingogram.core.ui.text.rememberFormattedTextStyles
 import dev.kyralabs.pingogram.core.ui.text.spokenList
@@ -166,7 +168,8 @@ private fun KindPill(kind: String) {
         modifier =
             Modifier
                 .clearAndSetSemantics {}
-                .background(colors.surfaceContainerHighest, CircleShape)
+                .clip(CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Fallback)
                 .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
         color = colors.onSurfaceVariant,
         maxLines = 1,
@@ -228,7 +231,8 @@ private fun PreviewBubble(
         modifier =
             Modifier
                 .widthIn(max = MaterialTheme.sizes.bubbleMaxWidth)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraLarge)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Panel, sampling = GlassSampling.Fallback)
                 .padding(horizontal = spacing.medium, vertical = spacing.small),
         horizontalArrangement = Arrangement.spacedBy(spacing.small),
         verticalAlignment = Alignment.CenterVertically,

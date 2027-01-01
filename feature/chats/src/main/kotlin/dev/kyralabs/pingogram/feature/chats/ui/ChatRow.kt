@@ -33,9 +33,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -57,6 +56,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.IntSize
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chats.R
 import kotlinx.coroutines.Job
@@ -291,6 +293,15 @@ internal fun SwipeBackground(
     val state = swipe.state
     val startColors = start?.tone.swipeColors()
     val endColors = end?.tone.swipeColors()
+    // Read in composition: the reveal's glass tint follows the swipe
+    // direction (settled = no glass, so nothing shows through the
+    // resting row's thin tint).
+    val revealTint =
+        when (state.dismissDirection) {
+            SwipeToDismissBoxValue.StartToEnd -> startColors.tint
+            SwipeToDismissBoxValue.EndToStart -> endColors.tint
+            SwipeToDismissBoxValue.Settled -> null
+        }
     val iconScale = if (swipe.swiping) remember { Animatable(SWIPE_ICON_RESTING_SCALE) } else null
     val shape = MaterialTheme.shapes.large
     Box(
@@ -305,15 +316,15 @@ internal fun SwipeBackground(
                 },
             ).padding(rowInsets())
             .clearAndSetSemantics {}
-            .drawBehind {
-                val color =
-                    when (state.dismissDirection) {
-                        SwipeToDismissBoxValue.StartToEnd -> startColors.container
-                        SwipeToDismissBoxValue.EndToStart -> endColors.container
-                        SwipeToDismissBoxValue.Settled -> return@drawBehind
-                    }
-                drawOutline(shape.createOutline(size, layoutDirection, this), color)
-            },
+            .then(
+                if (revealTint != null) {
+                    Modifier
+                        .clip(shape)
+                        .canonicalGlass(shape = shape, tint = revealTint, sampling = GlassSampling.Half)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         if (iconScale != null) {
             start?.let {
@@ -383,11 +394,11 @@ internal data class SwipeFeedback(
 )
 
 /**
- * The colors behind a swipe: `tertiaryContainer` for archive and unarchive, `errorContainer` for delete,
- * `secondaryContainer` for the others (none behind a side that does not swipe).
+ * The glass behind a swipe: tertiary for archive and unarchive, error for delete, selected for the
+ * others (none behind a side that does not swipe), with its content color.
  */
 private class SwipeColors(
-    val container: Color,
+    val tint: GlassTint,
     val content: Color,
 )
 
@@ -395,9 +406,9 @@ private class SwipeColors(
 private fun SwipeTone?.swipeColors(): SwipeColors {
     val colors = MaterialTheme.colorScheme
     return when (this) {
-        SwipeTone.Tertiary -> SwipeColors(colors.tertiaryContainer, colors.onTertiaryContainer)
-        SwipeTone.Error -> SwipeColors(colors.errorContainer, colors.onErrorContainer)
-        SwipeTone.Secondary, null -> SwipeColors(colors.secondaryContainer, colors.onSecondaryContainer)
+        SwipeTone.Tertiary -> SwipeColors(GlassTint.TertiaryContainer, colors.onTertiaryContainer)
+        SwipeTone.Error -> SwipeColors(GlassTint.Error, colors.onErrorContainer)
+        SwipeTone.Secondary, null -> SwipeColors(GlassTint.Selected, colors.onSecondaryContainer)
     }
 }
 

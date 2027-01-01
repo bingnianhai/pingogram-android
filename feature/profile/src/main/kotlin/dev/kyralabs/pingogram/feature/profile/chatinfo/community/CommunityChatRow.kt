@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.profile.chatinfo.community
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +14,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialFilledTonalIconButton as FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -29,7 +26,6 @@ import androidx.compose.material3.ListItemShapes
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSegmentedListItem as SegmentedListItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -59,6 +55,9 @@ import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
 import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.plusBottom
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.text.bidiIsolated
 import dev.kyralabs.pingogram.core.ui.text.errorText
 import dev.kyralabs.pingogram.core.ui.text.spokenList
@@ -183,7 +182,8 @@ private fun HiddenLabel(text: String) {
     Row(
         modifier =
             Modifier
-                .background(colors.surfaceContainerHighest, CircleShape)
+                .clip(CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half)
                 .padding(horizontal = spacing.small, vertical = spacing.extraSmall),
         horizontalArrangement = Arrangement.spacedBy(spacing.extraSmall),
         verticalAlignment = Alignment.CenterVertically,
@@ -219,7 +219,8 @@ private fun MembershipAction(
                 modifier =
                     Modifier
                         .clearAndSetSemantics {}
-                        .background(colors.secondaryContainer, CircleShape)
+                        .clip(CircleShape)
+                        .canonicalGlass(shape = CircleShape, tint = GlassTint.Selected, sampling = GlassSampling.Half)
                         .padding(horizontal = spacing.medium, vertical = spacing.small),
                 horizontalArrangement = Arrangement.spacedBy(spacing.extraSmall),
                 verticalAlignment = Alignment.CenterVertically,

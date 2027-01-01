@@ -66,7 +66,6 @@ internal fun ChatTopBar(
     connection: ConnectionStatus = ConnectionStatus.Ready,
     onSetMuted: (Boolean) -> Unit = {},
     onOpenWallpaper: (() -> Unit)? = LocalOpenChatWallpaper.current,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     style: ChatHeaderStyle = MaterialTheme.chatStyle.headerStyle,
 ) {
     // Stage 3.3 (owner direction): no glass sheet behind the whole bar any

@@ -23,7 +23,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTwoRowsTopAppBar as TwoRowsTopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -47,10 +46,10 @@ import dev.kyralabs.pingogram.core.ui.component.rememberTwoRowTitles
 import dev.kyralabs.pingogram.core.ui.component.topOnly
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
 import dev.kyralabs.pingogram.core.ui.component.withTop
-import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
 // The export page's frame: a settings page in look (docs/DESIGN_SYSTEM.md §6 "Settings rows", "Chat export"),
@@ -59,7 +58,7 @@ import dev.kyralabs.pingogram.core.ui.R as UiR
 /**
  * The page: Material's medium flexible top bar with back and [title], built from [TwoRowsTopAppBar] as the settings
  * pages' (`headlineMediumEmphasized` expanded, `titleLargeEmphasized` collapsed), transparent on the page's color
- * ([exportPageColor]) and collapsing as [body] scrolls, as wide as the page's column; snackbars from
+ * (chatPageBackground) and collapsing as [body] scrolls, as wide as the page's column; snackbars from
  * [snackbarHostState].
  */
 @Composable
@@ -75,8 +74,8 @@ internal fun ExportPageScaffold(
     val titles = rememberTwoRowTitles(scrollBehavior)
     val typography = MaterialTheme.typography
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = exportPageColor(),
+        modifier = modifier.chatPageBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = Color.Transparent,
         topBar = {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 TwoRowsTopAppBar(
@@ -202,12 +201,6 @@ internal fun ExportColumn(
         )
     }
 }
-
-/** The page's color: `surfaceContainerHigh`, as settings pages; `surface` (true black) with AMOLED black. */
-@Composable
-@ReadOnlyComposable
-internal fun exportPageColor(): Color =
-    if (isAmoledBlack()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHigh
 
 /** The lines a title may take on the bar's expanded row, as Material's flexible bars wrap it. */
 private const val EXPANDED_TITLE_MAX_LINES = 2

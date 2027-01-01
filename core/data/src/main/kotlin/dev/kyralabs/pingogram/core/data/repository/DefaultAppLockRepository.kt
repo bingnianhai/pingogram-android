@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
@@ -95,6 +97,11 @@ class DefaultAppLockRepository internal constructor(
         when (step) {
             AuthStep.Initializing -> Unit
             AuthStep.Ready -> transition { it.copy(signedOut = false) }
+            // Audit 2026-12-29 core 9: logging out and closed are also how a TDLib instance
+            // restarts under a still-signed-in account; unlocking on them dropped the lock
+            // without a passcode. Only a login step (the next instance asking to sign in)
+            // proves the account is really signed out.
+            AuthStep.LoggingOut, AuthStep.Closed -> Unit
             else -> transition { it.copy(signedOut = true, locked = false) }
         }
     }
@@ -128,7 +135,14 @@ class DefaultAppLockRepository internal constructor(
         }
     }
 
-    override suspend fun checkPasscode(passcode: String): PasscodeCheck {
+    /** One passcode check at a time (audit core medium 24): parallel guesses must not
+     *  race past the wait between attempts. */
+    private val checkMutex = Mutex()
+
+    override suspend fun checkPasscode(passcode: String): PasscodeCheck =
+        checkMutex.withLock { checkPasscodeLocked(passcode) }
+
+    private suspend fun checkPasscodeLocked(passcode: String): PasscodeCheck {
         val remaining = remainingWait()
         if (remaining > Duration.ZERO) return PasscodeCheck.Wait(remaining)
         return when (val checked = passcodeRepository.checkPasscode(passcode)) {

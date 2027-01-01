@@ -63,6 +63,9 @@ import dev.kyralabs.pingogram.feature.chat.ui.content.mediaDurationText
 import dev.kyralabs.pingogram.feature.chat.ui.content.rememberImageAlpha
 import dev.kyralabs.pingogram.feature.chat.ui.content.selectPhotoSize
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 // The results of an inline bot above the composer (InlineResultsArea): photos, GIFs, stickers and videos as cells of a
 // grid, everything else as rows across it. Each is one item for screen readers, its kind and title.
@@ -84,10 +87,22 @@ internal fun InlineResultCell(
     val colorFilter = MaterialTheme.pingogramColors.mediaColorFilter
     val shape = if (highlighted) MaterialTheme.shapes.large else MaterialTheme.shapes.extraSmall
     InlineResultTarget(entry, actions, modifier.aspectRatio(1f).clip(shape)) {
-        val highlight = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
         val frame = if (highlighted) MaterialTheme.spacing.extraSmall else Dp.Hairline
         val label = Modifier.padding(MaterialTheme.spacing.extraSmall)
-        Box(Modifier.background(highlight).padding(frame)) {
+        Box(
+            Modifier
+                .then(
+                    if (highlighted) {
+                        Modifier.chatGlass(
+                            shape = MaterialTheme.shapes.large,
+                            tint = GlassTint.SelectedStrong,
+                            sampling = GlassSampling.Fallback,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).padding(frame),
+        ) {
             when (val result = entry.result) {
                 is InlineResult.Photo -> {
                     val photo = result.photo
@@ -185,10 +200,12 @@ internal fun InlineResultRow(
                     }
                 },
             leadingContent = { RowPicture(entry.result) },
-            colors =
-                ListItemDefaults.colors(
-                    containerColor = if (highlighted) colors.secondaryContainer else Color.Transparent,
-                ),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            // Stage 10.2: rows sit on the results area's glass panel, so
+            // a resting row adds no second layer; the keyboard highlight
+            // is the selected glass tint (Fallback: a repeated list row).
+            glassTint = if (highlighted) GlassTint.SelectedStrong else GlassTint.Transparent,
+            glassSampling = GlassSampling.Fallback,
         ) {
             Text(
                 text = texts.title,

@@ -23,15 +23,13 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialFilterChip as FilterChi
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLinearWavyProgressIndicator as LinearWavyProgressIndicator
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialListItem as ListItem
-import androidx.compose.material3.ListItemDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSnackbarHost as SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
@@ -76,6 +74,7 @@ import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.text.userContent
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -84,7 +83,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 
 /**
  * Saved Messages filtered by a tag (the owner's board 8): a small `TopAppBar` with back ("Show all saved messages"),
@@ -105,9 +103,9 @@ internal fun SavedTagScreen(
     snackbars: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // Stage 10.2: plain-surface root (clear over a global wallpaper),
+        // opaque so the whole page slides as one layer.
+        modifier = modifier.chatPageBackground(),
         snackbarHost = { SnackbarHost(snackbars) },
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
         // keeps the color it had on that container.
@@ -132,7 +130,8 @@ internal fun SavedTagScreen(
                     },
                     colors =
                         TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            containerColor = Color.Transparent,
+                            scrolledContainerColor = Color.Transparent,
                         ),
                 )
                 chips()
@@ -269,7 +268,6 @@ private fun TaggedRow(
         onClick = onClick,
         modifier = modifier.padding(horizontal = MaterialTheme.spacing.small),
         supportingContent = { Text(date, style = MaterialTheme.typography.bodyMedium.userContent) },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Text(
             item.preview.resolve(),

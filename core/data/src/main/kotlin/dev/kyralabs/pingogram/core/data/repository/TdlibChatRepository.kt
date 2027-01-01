@@ -96,8 +96,15 @@ class TdlibChatRepository
         /** Each list's unread chat count, shared by its collectors ([unreadChatCount]). */
         private val unreadChatCounts = ConcurrentHashMap<ChatListType, Flow<UnreadChatCount>>()
 
-        override fun chatList(list: ChatListType): Flow<ImmutableList<Chat>> =
-            lists.computeIfAbsent(list) {
+        override fun chatList(list: ChatListType): Flow<ImmutableList<Chat>> {
+            // Audit core medium 20: folder flows of deleted folders must not accumulate
+            // forever. Evicting a flow object is safe: its collectors keep it, and the
+            // next ask for that list makes a fresh one.
+            if (lists.size >= MAX_CACHED_LISTS && !lists.containsKey(list)) {
+                lists.keys.filterIsInstance<ChatListType.Folder>().take(lists.size - MAX_CACHED_LISTS + 1)
+                    .forEach { lists.remove(it) }
+            }
+            return lists.computeIfAbsent(list) {
                 val sorted =
                     store.state
                         .map { it.chats }
@@ -110,6 +117,7 @@ class TdlibChatRepository
                     // Sorted while anyone collects it, and forgotten when no one does, so it is never stale.
                     .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
             }
+        }
 
         override suspend fun loadChats(
             list: ChatListType,
@@ -181,14 +189,20 @@ class TdlibChatRepository
         override val mainChatListPosition: Flow<Int> =
             store.state.map { it.mainChatListPosition }.distinctUntilChanged()
 
-        override fun unreadChatCount(list: ChatListType): Flow<UnreadChatCount> =
-            unreadChatCounts.computeIfAbsent(list) {
+        override fun unreadChatCount(list: ChatListType): Flow<UnreadChatCount> {
+            if (unreadChatCounts.size >= MAX_CACHED_LISTS && !unreadChatCounts.containsKey(list)) {
+                unreadChatCounts.keys.filterIsInstance<ChatListType.Folder>()
+                    .take(unreadChatCounts.size - MAX_CACHED_LISTS + 1)
+                    .forEach { unreadChatCounts.remove(it) }
+            }
+            return unreadChatCounts.computeIfAbsent(list) {
                 store.state
                     .map { it.unreadChatCounts[list] ?: UnreadChatCount.None }
                     .distinctUntilChanged()
                     // Read once per update for all the tabs, headers and badges that show it, while any does.
                     .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
             }
+        }
 
         override fun unreadMessageCount(list: ChatListType): Flow<UnreadMessageCount> =
             store.state.map { it.unreadMessageCounts[list] ?: UnreadMessageCount.None }.distinctUntilChanged()
@@ -606,3 +620,6 @@ private val CHAT_UPDATES: Set<KClass<out TdApi.Update>> =
         TdApi.UpdateUnreadChatCount::class,
         TdApi.UpdateUnreadMessageCount::class,
     )
+
+/** Sorted-list flows kept at most, folders included (audit 2026-12-29 core medium 20). */
+private const val MAX_CACHED_LISTS = 32

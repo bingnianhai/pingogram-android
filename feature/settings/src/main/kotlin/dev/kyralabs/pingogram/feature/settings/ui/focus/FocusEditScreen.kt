@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.focus
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
@@ -137,6 +138,7 @@ private fun FocusDeleteRow(
                 icon = UiR.drawable.ic_delete_filled,
                 iconTone = SettingsIconTone.Error,
                 colors = destructiveItemColors(),
+                glassTint = GlassTint.Error,
                 onClick = { onEvent(FocusEditEvent.Delete) },
                 enabled = enabled,
             )

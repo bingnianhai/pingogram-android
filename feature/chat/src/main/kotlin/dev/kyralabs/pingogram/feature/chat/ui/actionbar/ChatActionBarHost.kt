@@ -137,7 +137,7 @@ internal fun BlockAlert(
                     ?: stringResource(R.string.action_bar_block_title),
             )
         },
-        text = { Text(stringResource(R.string.action_bar_block_text)) }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        text = { Text(stringResource(R.string.action_bar_block_text)) })
 }
 
 /**

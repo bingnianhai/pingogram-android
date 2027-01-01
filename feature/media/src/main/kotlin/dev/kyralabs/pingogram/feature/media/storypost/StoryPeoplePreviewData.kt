@@ -1,7 +1,7 @@
 package dev.kyralabs.pingogram.feature.media.storypost
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import androidx.compose.runtime.Composable
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview

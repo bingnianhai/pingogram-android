@@ -1,5 +1,8 @@
 package dev.kyralabs.pingogram.feature.media.story
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.content.res.Resources
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
@@ -48,7 +51,6 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButto
 import androidx.compose.material3.IconButtonDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconToggleButton as IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -259,7 +261,7 @@ private fun StoryPageLayout(
                         .fillMaxWidth()
                         .aspectRatio(STORY_ASPECT_RATIO)
                         .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                        .canonicalGlass(shape = MaterialTheme.shapes.large, tint = GlassTint.Card, sampling = GlassSampling.Half),
                 content = frame,
             )
             bottom()

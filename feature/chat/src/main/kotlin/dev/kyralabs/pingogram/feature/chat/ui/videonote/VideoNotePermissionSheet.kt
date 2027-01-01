@@ -7,7 +7,6 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +50,9 @@ import dev.kyralabs.pingogram.feature.chat.ui.voice.CameraRationale
 import dev.kyralabs.pingogram.feature.chat.ui.voice.VIDEO_NOTE_PERMISSIONS
 import dev.kyralabs.pingogram.feature.chat.ui.voice.has
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 /**
  * Why video messages need the camera and the microphone (`docs/adr/0032-round-video-messages.md`,
@@ -135,7 +137,11 @@ internal fun VideoNotePermissionContent(
             modifier =
                 Modifier
                     .size(badge)
-                    .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                    .chatGlass(
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                        tint = GlassTint.PrimaryContainer,
+                        sampling = GlassSampling.Fallback,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

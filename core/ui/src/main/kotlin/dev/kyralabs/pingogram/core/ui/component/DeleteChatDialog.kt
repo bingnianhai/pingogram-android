@@ -87,7 +87,6 @@ fun DeleteChatDialog(
             }
         },
         icon = { Icon(painter = painterResource(R.drawable.ic_delete), contentDescription = null) },
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
         title = { Text(texts.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {

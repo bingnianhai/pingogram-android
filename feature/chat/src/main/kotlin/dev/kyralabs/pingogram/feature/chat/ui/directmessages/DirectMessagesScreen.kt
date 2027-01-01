@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.selectableGroup
 import androidx.compose.ui.semantics.semantics
 import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.GrowingVisibility
 import dev.kyralabs.pingogram.core.ui.component.StateCrossfade
 import dev.kyralabs.pingogram.core.ui.component.animateItem
@@ -50,11 +49,12 @@ import dev.kyralabs.pingogram.core.ui.component.rememberItemMotion
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.text.errorText
 import dev.kyralabs.pingogram.core.ui.theme.spacing
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.ChatHeader
 import dev.kyralabs.pingogram.feature.chat.ui.ChatTopBar
 import dev.kyralabs.pingogram.feature.chat.ui.forward.ChatSearchField
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -89,9 +89,9 @@ internal fun DirectMessagesScreen(
         }
     }
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // Stage 10.2: plain-surface root (clear over a global wallpaper),
+        // opaque so the whole page slides as one layer.
+        modifier = modifier.chatPageBackground(),
         topBar = { DirectTopBar(state.header, onBack) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
@@ -191,7 +191,7 @@ private fun DirectBodyContent(
 
         is DirectContent.Empty -> {
             val filtered = content.isFiltered
-            EmptyState(
+            ChatGlassEmptyState(
                 scene = if (filtered) Illustrations.s03 else Illustrations.s02,
                 title =
                     stringResource(
@@ -204,7 +204,7 @@ private fun DirectBodyContent(
         }
 
         is DirectContent.Failed -> {
-            EmptyState(
+            ChatGlassEmptyState(
                 scene = Illustrations.s06,
                 title = stringResource(R.string.direct_error_title),
                 body = errorText(content.error),

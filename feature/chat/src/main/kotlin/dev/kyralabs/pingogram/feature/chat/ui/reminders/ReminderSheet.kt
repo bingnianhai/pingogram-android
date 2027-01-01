@@ -2,7 +2,6 @@ package dev.kyralabs.pingogram.feature.chat.ui.reminders
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -61,8 +59,12 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.ReminderEvent
 import dev.kyralabs.pingogram.feature.chat.ui.composer.ScheduleDialog
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import java.time.Instant
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 
 /**
  * The reminder sheet (`docs/DESIGN_SYSTEM.md` §6 "Message reminders", the owner's board 29b): a `ModalBottomSheet` that
@@ -116,7 +118,7 @@ internal fun ReminderSheetContent(
                 textStyle = MaterialTheme.typography.bodyLarge.userContent,
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = NOTE_LINES),
                 shape = TextFieldDefaults.roundedShape,
-                colors = TextFieldDefaults.tonalColors(),
+                colors = chatGlassFieldColors(),
             )
             OnThisPhone()
             if (state.isSaving) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
@@ -149,8 +151,11 @@ private fun SheetHeader(state: ReminderSheetUiState) {
             modifier =
                 Modifier
                     .size(MaterialTheme.sizes.avatarRow)
-                    .clip(MaterialShapes.Cookie9Sided.toShape())
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .chatGlass(
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                        tint = GlassTint.PrimaryContainer,
+                        sampling = GlassSampling.Fallback,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

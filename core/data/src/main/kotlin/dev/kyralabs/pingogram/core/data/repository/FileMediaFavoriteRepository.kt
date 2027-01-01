@@ -72,6 +72,7 @@ class FileMediaFavoriteRepository internal constructor(
     /** The entries, oldest first; null until read. */
     private val store = MutableStateFlow<List<MediaFavorite>?>(null)
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     /** The updates [follow] still has to apply, in TDLib's order: a rename and a deletion must not trade places. */
     private val followQueue = Channel<TdApi.Update>(Channel.UNLIMITED)
@@ -79,7 +80,10 @@ class FileMediaFavoriteRepository internal constructor(
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
         val router = client.updateRouter(scope)
-        router.onSessionEnd { scope.launch { clear() } }
+        router.onSessionEnd {
+            val epoch = sessionClear.sessionEnded { store.value = emptyList() }
+            scope.launch { clear(epoch) }
+        }
         router.onUpdates(
             setOf(
                 TdApi.UpdateMessageSendSucceeded::class,
@@ -154,20 +158,22 @@ class FileMediaFavoriteRepository internal constructor(
 
     private suspend fun change(transform: (List<MediaFavorite>) -> List<MediaFavorite>): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val current = store.value ?: withContext(io) { readFavorites(file) }.also { store.value = it }
             val next = transform(current)
             if (next == current) return Outcome.Success(Unit)
-            store.value = next
             try {
                 file?.let { target -> withContext(io) { writeFavorites(target, next) } }
+                store.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Favorites not saved: ${error.message}"))
             }
         }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             store.value = emptyList()
             withContext(io) { file?.delete() }
         }

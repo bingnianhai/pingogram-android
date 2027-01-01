@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -138,9 +140,12 @@ internal fun BarAddContactButton(
     // PillAndButton), so it no longer collides with the pill.
     val size = 40.dp // stage2.2: smaller, less row overlap
     val shape = CircleShape
-    FadingButton(shown, modifier.size(size)) {
+    // The disc stays 40dp, but the touch target is the full 48dp
+    // minimum (UI-12/UI-39): the extra ring is transparent.
+    FadingButton(shown, modifier) {
         // Stage 1.2: liquid glass like the bar it sits beside (was a solid grey
         // FAB); same size as the pill, refracting the list behind it.
+        Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
         GlassIconButton(
             onClick = onClick,
             size = size,
@@ -152,6 +157,7 @@ internal fun BarAddContactButton(
                 painter = painterResource(UiR.drawable.ic_person_add),
                 contentDescription = stringResource(ContactsR.string.contacts_add),
             )
+        }
         }
     }
 }

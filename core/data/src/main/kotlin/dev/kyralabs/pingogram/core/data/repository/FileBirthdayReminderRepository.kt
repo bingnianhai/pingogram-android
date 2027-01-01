@@ -74,13 +74,17 @@ class FileBirthdayReminderRepository internal constructor(
 
     /** Serializes reading, writing and deleting the file. */
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
         val router = client.updateRouter(scope)
         router.onUpdates(setOf(TdApi.UpdateAuthorizationState::class)) { update ->
             val state = (update as TdApi.UpdateAuthorizationState).authorizationState
-            if (state is TdApi.AuthorizationStateLoggingOut) scope.launch { clear() }
+            if (state is TdApi.AuthorizationStateLoggingOut) {
+                val epoch = sessionClear.sessionEnded { all.value = persistentListOf() }
+                scope.launch { clear(epoch) }
+            }
         }
         router.onUpdates(setOf(TdApi.UpdateUserFullInfo::class)) { update ->
             val info = update as TdApi.UpdateUserFullInfo
@@ -112,10 +116,11 @@ class FileBirthdayReminderRepository internal constructor(
     /** Applies [edit] to the reminders, sorts and trims them, and writes them. */
     private suspend fun change(edit: (List<BirthdayReminder>) -> List<BirthdayReminder>): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val next = edit(loadLocked()).kept()
-            all.value = next
             try {
                 write(next)
+                all.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Reminder not saved: ${error.message}"))
@@ -130,8 +135,9 @@ class FileBirthdayReminderRepository internal constructor(
     private suspend fun loadLocked(): ImmutableList<BirthdayReminder> =
         all.value ?: withContext(io) { read() }.also { all.value = it }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             all.value = persistentListOf()
             withContext(io) { file?.delete() }
         }

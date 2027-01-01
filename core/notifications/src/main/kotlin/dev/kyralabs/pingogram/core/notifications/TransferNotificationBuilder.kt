@@ -126,7 +126,7 @@ class TransferNotificationBuilder
              * The notification's id. WorkManager's foreground service shows it beside [NotificationActionWorker]'s
              * (1); TDLib's notification groups are tagged.
              */
-            const val NOTIFICATION_ID = 2
+            const val NOTIFICATION_ID = 7105
 
             /** The progress bar's steps: one per mille, finer than a pixel of the bar. */
             const val PROGRESS_MAX = 1000

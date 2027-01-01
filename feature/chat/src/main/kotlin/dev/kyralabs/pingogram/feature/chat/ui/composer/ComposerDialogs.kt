@@ -20,7 +20,6 @@ import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.MaterialTheme
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.SelectableDates
-import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import androidx.compose.material3.TimePicker
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import dev.kyralabs.pingogram.core.ui.theme.PingogramSpacing
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassOutlinedFieldColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -67,43 +67,40 @@ internal fun LinkDialog(
     val focus = remember { FocusRequester() }
     val spacing = MaterialTheme.spacing
     val save = { if (address.text.isNotBlank()) onConfirm(address.text.toString()) }
+    // Stage 10.2: the BasicAlertDialog alias is the one Dialog glass
+    // layer; no second Surface card inside it.
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
+        Column(
+            modifier = Modifier.padding(spacing.extraLarge),
+            verticalArrangement = Arrangement.spacedBy(spacing.large),
         ) {
-            Column(
-                modifier = Modifier.padding(spacing.extraLarge),
-                verticalArrangement = Arrangement.spacedBy(spacing.large),
+            Text(
+                text =
+                    stringResource(
+                        if (currentUrl == null) R.string.composer_link_title else R.string.composer_link_edit_title,
+                    ),
+                color = AlertDialogDefaults.titleContentColor,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            OutlinedTextField(
+                colors = chatGlassOutlinedFieldColors(),
+                state = address,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                label = { Text(stringResource(R.string.composer_link_address)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                onKeyboardAction = { save() },
+                lineLimits = TextFieldLineLimits.SingleLine,
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.small, Alignment.End),
             ) {
-                Text(
-                    text =
-                        stringResource(
-                            if (currentUrl == null) R.string.composer_link_title else R.string.composer_link_edit_title,
-                        ),
-                    color = AlertDialogDefaults.titleContentColor,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                OutlinedTextField(
-                    state = address,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    label = { Text(stringResource(R.string.composer_link_address)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    onKeyboardAction = { save() },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.small, Alignment.End),
-                ) {
-                    if (currentUrl != null) {
-                        TextButton(onClick = { onConfirm("") }) { Text(stringResource(R.string.composer_link_remove)) }
-                    }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.composer_cancel)) }
-                    TextButton(onClick = save, enabled = address.text.isNotBlank()) {
-                        Text(stringResource(R.string.composer_link_save))
-                    }
+                if (currentUrl != null) {
+                    TextButton(onClick = { onConfirm("") }) { Text(stringResource(R.string.composer_link_remove)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.composer_cancel)) }
+                TextButton(onClick = save, enabled = address.text.isNotBlank()) {
+                    Text(stringResource(R.string.composer_link_save))
                 }
             }
         }

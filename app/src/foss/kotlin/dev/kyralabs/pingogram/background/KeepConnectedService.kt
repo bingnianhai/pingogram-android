@@ -157,7 +157,7 @@ class KeepConnectedService : Service() {
 
     internal companion object {
         /** The id of the service's notification; TDLib's notification groups use tags of their own. */
-        const val NOTIFICATION_ID = 1
+        const val NOTIFICATION_ID = 7101
 
         /** The "Connection" channel's id; kept forever, as Android keeps a channel's settings by id. */
         const val CHANNEL_ID = "connection"

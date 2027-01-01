@@ -1,6 +1,6 @@
 package dev.kyralabs.pingogram.core.ui.sticker
 
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -21,13 +21,16 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import dev.kyralabs.pingogram.core.domain.model.Sticker
 import dev.kyralabs.pingogram.core.domain.model.StickerFormat
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.image.TdlibFileImage
 
 /**
  * A sticker set's picture in a list (Settings → Stickers): [sticker], still, fitted into a square of [size], its
  * picture (the sticker itself if it is a still, else its thumbnail if that is a picture) loaded by Coil at that size
- * over its emoji, which stands in until it shows and where there is none. Without a sticker, a tonal `small`-rounded
- * square in `surfaceContainerHigh`. Decorative: the row names the set. With [animate], an animated (TGS) sticker plays
+ * over its emoji, which stands in until it shows and where there is none. Without a sticker, a glass `small`-rounded
+ * square (GlassTint.Panel). Decorative: the row names the set. With [animate], an animated (TGS) sticker plays
  * through the app's [AnimatedStickers] ([LocalAnimatedStickers], none in previews), within its limit of stickers
  * playing at once; its first frame replaces the picture.
  */
@@ -43,10 +46,16 @@ fun StickerCover(
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         when {
             sticker == null -> {
+                val placeholderShape = MaterialTheme.shapes.small
                 Box(
                     Modifier
                         .size(size)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small),
+                        .clip(placeholderShape)
+                        .canonicalGlass(
+                            shape = placeholderShape,
+                            tint = GlassTint.Panel,
+                            sampling = GlassSampling.Fallback,
+                        ),
                 )
             }
 

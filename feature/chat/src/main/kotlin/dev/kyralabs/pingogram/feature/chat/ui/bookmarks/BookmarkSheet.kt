@@ -46,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +60,8 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.BookmarkEvent
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
 /**
@@ -115,7 +116,7 @@ internal fun BookmarkSheetContent(
                 textStyle = MaterialTheme.typography.bodyLarge.userContent,
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = NOTE_LINES),
                 shape = TextFieldDefaults.roundedShape,
-                colors = TextFieldDefaults.tonalColors(),
+                colors = chatGlassFieldColors(),
             )
             OnThisPhone()
             if (state.isSaving) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
@@ -147,8 +148,11 @@ private fun SheetHeader() {
             modifier =
                 Modifier
                     .size(MaterialTheme.sizes.avatarRow)
-                    .clip(MaterialShapes.Cookie9Sided.toShape())
-                    .background(MaterialTheme.colorScheme.primary),
+                    .chatGlass(
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                        tint = GlassTint.Primary,
+                        sampling = GlassSampling.Fallback,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -284,7 +288,7 @@ private fun NewTagField(
             textStyle = MaterialTheme.typography.bodyLarge.userContent,
             lineLimits = TextFieldLineLimits.SingleLine,
             shape = TextFieldDefaults.roundedShape,
-            colors = TextFieldDefaults.tonalColors(),
+            colors = chatGlassFieldColors(),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(

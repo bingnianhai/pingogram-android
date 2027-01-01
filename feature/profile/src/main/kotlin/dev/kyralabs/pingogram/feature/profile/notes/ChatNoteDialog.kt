@@ -79,7 +79,6 @@ internal fun ChatNoteDialog(
         Surface(
             shape = AlertDialogDefaults.shape,
             color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
         ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(spacing.large),

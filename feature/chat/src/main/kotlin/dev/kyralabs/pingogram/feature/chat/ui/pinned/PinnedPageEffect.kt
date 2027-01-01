@@ -96,6 +96,11 @@ sealed interface PinnedPageEffect {
 
     data object UnpinnedAll : PinnedPageEffect
 
+    /** Edit how user [userId] looks on this device only (stage 9.6), as in the conversation. */
+    data class EditLocalIdentity(
+        val userId: Long,
+    ) : PinnedPageEffect
+
     data class ShowError(
         val error: DomainError,
     ) : PinnedPageEffect
@@ -114,6 +119,7 @@ internal fun ChatEffect.toPinnedEffect(): PinnedPageEffect? =
         is PollEffect.QuizAnswered -> PinnedPageEffect.QuizAnswered(correct)
         is ChatEffect.CopyText -> PinnedPageEffect.CopyText(text)
         is ChatEffect.ShowFileName -> PinnedPageEffect.ShowFileName(name)
+        is ChatEffect.EditLocalIdentity -> PinnedPageEffect.EditLocalIdentity(userId)
         is ReplyEffect -> PinnedPageEffect.Reply(this)
         is ChatEffect.OpenInteractions -> PinnedPageEffect.OpenInteractions(request)
         ChatEffect.ForwardSourceHidden -> PinnedPageEffect.ForwardSourceHidden

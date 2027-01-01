@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,8 +57,7 @@ internal fun SettingsHeroSwitch(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(CircleShape)
-                .background(colors.primaryContainer)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.PrimaryContainerStrong, sampling = GlassSampling.Half)
                 .toggleable(value = checked, role = Role.Switch) { on ->
                     haptics.performToggle(on)
                     onCheckedChange(on)

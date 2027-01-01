@@ -1,7 +1,9 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,8 +68,7 @@ internal fun SettingsSplitRow(
             modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
-                .clip(shapes.shape)
-                .background(settingsRowContainerColor()),
+                .canonicalGlass(shape = shapes.shape, tint = GlassTint.ChatRow, sampling = GlassSampling.Half),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -87,10 +89,7 @@ internal fun SettingsSplitRow(
                 colors = nestedItemColors(),
             ) { Text(title) }
         }
-        VerticalDivider(
-            modifier = Modifier.padding(vertical = spacing.large),
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
+        GlassVerticalDivider(modifier = Modifier.padding(vertical = spacing.large))
         Box(
             modifier =
                 Modifier
@@ -120,7 +119,7 @@ internal fun SplitEnd(switch: @Composable () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        GlassVerticalDivider()
         switch()
     }
 }
@@ -140,4 +139,15 @@ private fun SettingsSplitRowPreview() {
             modifier = Modifier.padding(MaterialTheme.spacing.large),
         )
     }
+}
+
+/** The split row's divider: a 1 dp canonicalGlass pill, zero border. */
+@Composable
+private fun GlassVerticalDivider(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half),
+    )
 }

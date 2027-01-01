@@ -2,6 +2,7 @@ package dev.kyralabs.pingogram.core.data.repository
 
 import dev.kyralabs.pingogram.core.common.ApplicationScope
 import dev.kyralabs.pingogram.core.common.OpenChatLog
+import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.common.result.Outcome
 import dev.kyralabs.pingogram.core.common.result.map
 import dev.kyralabs.pingogram.core.common.result.onSuccess
@@ -22,8 +23,8 @@ import dev.kyralabs.pingogram.core.domain.model.ReplyTarget
 import dev.kyralabs.pingogram.core.domain.model.SendOptions
 import dev.kyralabs.pingogram.core.domain.repository.MessageRepository
 import dev.kyralabs.pingogram.core.tdlib.TdlibClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -34,11 +35,8 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlin.reflect.KClass
 
@@ -79,7 +77,18 @@ class TdlibMessageRepository
         private val sendDefaults: SendDefaults? = null,
     ) : MessageRepository,
         TdlibUpdateCache {
-        private val store = UpdateStore(client, scope, HISTORY_UPDATES, HistoryCache(), HistoryCache::reduce)
+        private val store =
+            UpdateStore(
+                client,
+                scope,
+                HISTORY_UPDATES,
+                HistoryCache(),
+                HistoryCache::reduce,
+                reset = HistoryCache::resetKeepingCollectors,
+            )
+
+        /** Replied-message fetches in flight, shared by their callers (audit core medium 7). */
+        private val repliedRequests = ConcurrentHashMap<Pair<Long, Long>, Deferred<Outcome<Message>>>()
 
         private val loads = HistoryLoads(store, scope)
 
@@ -380,9 +389,27 @@ class TdlibMessageRepository
                 .windowsOf(chatId)
                 .firstNotNullOfOrNull { it.repliedTo(messageId) }
                 ?.let { return Outcome.Success(it) }
-            val replied = client.request(TdApi.GetRepliedMessage(chatId, messageId)).map { it.toMessage() }
-            replied.onSuccess { message -> store.update { cache -> cache.keepingReplied(chatId, message) } }
-            return replied
+            // Single-flight: a screenful of quotes of the same message asks TDLib once, in
+            // the application scope so one caller leaving does not cancel it for the others.
+            val key = chatId to messageId
+            val running =
+                repliedRequests.computeIfAbsent(key) {
+                    scope.async {
+                        try {
+                            val replied =
+                                client.request(TdApi.GetRepliedMessage(chatId, messageId)).map { it.toMessage() }
+                            replied.onSuccess { message ->
+                                store.update { cache -> cache.keepingReplied(chatId, message) }
+                            }
+                            replied
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            Outcome.Failure(DomainError.Unknown(code = 0, message = "Replied message failed"))
+                        }
+                    }
+                }
+            running.invokeOnCompletion { repliedRequests.remove(key, running) }
+            return running.await()
         }
 
         /** The message from the chat's window, loaded or kept there, else `getMessage`. */

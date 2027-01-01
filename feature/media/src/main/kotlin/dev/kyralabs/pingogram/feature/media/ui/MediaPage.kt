@@ -1,6 +1,9 @@
 package dev.kyralabs.pingogram.feature.media.ui
 
-import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -381,7 +384,7 @@ private fun DownloadProgress(
     Box(
         modifier =
             modifier
-                .background(MaterialTheme.pingogramColors.mediaOverlay, CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                 .padding(MaterialTheme.spacing.small)
                 .clearAndSetSemantics {
                     contentDescription = description
@@ -416,7 +419,7 @@ private fun PlayButton(
         shapes = IconButtonDefaults.shapes(),
         colors =
             IconButtonDefaults.filledIconButtonColors(
-                containerColor = colors.mediaOverlay,
+                containerColor = Color.Transparent,
                 contentColor = colors.onMediaOverlay,
             ),
     ) {
@@ -436,7 +439,7 @@ private fun SpoilerLabel(modifier: Modifier = Modifier) {
         text = stringResource(R.string.media_spoiler_reveal),
         modifier =
             modifier
-                .background(colors.mediaOverlay, CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                 .padding(horizontal = MaterialTheme.spacing.large, vertical = MaterialTheme.spacing.small)
                 .clearAndSetSemantics {},
         color = colors.onMediaOverlay,

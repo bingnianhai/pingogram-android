@@ -21,7 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +67,8 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.core.ui.transition.snapWhenReducedMotion
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -127,8 +131,18 @@ fun Avatar(
 ) {
     // Stage 9.6: a local identity override's album picture replaces the real avatar on this device
     // only. A private chat's id is its user's, so the row and the profile follow the same override.
-    val localOverrides by LocalIdentityState.overrides.collectAsState()
-    val localAvatarUri = localOverrides[id]?.avatarUri?.takeIf { it.isNotBlank() }
+    // Only this id's URI is subscribed (R36): collecting the whole override table recomposed every
+    // avatar on screen whenever any one override changed.
+    val localAvatarUri by
+        remember(id) {
+            LocalIdentityState.overrides
+                .map { overrides -> overrides[id]?.avatarUri?.takeIf { it.isNotBlank() } }
+                .distinctUntilChanged()
+        }.collectAsState(initial = LocalIdentityState.overrideOf(id)?.avatarUri?.takeIf { it.isNotBlank() })
+    // R33: a picked picture that was deleted, or whose grant lapsed, must
+    // not permanently cover the real avatar with a placeholder.
+    var failedLocalUri by remember(id) { mutableStateOf<String?>(null) }
+    val shownLocalUri = localAvatarUri?.takeIf { it != failedLocalUri }
     val fileId = photo?.small?.id
     // From 0 while the photo loads to 1 once it shows; starts over for another photo.
     val photoAlpha = if (fileId != null) remember(fileId) { Animatable(0f) } else null
@@ -172,9 +186,16 @@ fun Avatar(
             photoAlpha = photoAlpha,
             modifier = Modifier.matchParentSize().fadingOutAs(photoAlpha),
         )
-        if (localAvatarUri != null) {
+        if (shownLocalUri != null) {
+            val context = LocalPlatformContext.current
+            val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
             AsyncImage(
-                model = localAvatarUri,
+                // Decoded at the avatar's size, like the real photo: the
+                // album original can be tens of megapixels.
+                model =
+                    remember(context, shownLocalUri, sizePx) {
+                        ImageRequest.Builder(context).data(shownLocalUri).size(sizePx).build()
+                    },
                 contentDescription = null,
                 modifier =
                     Modifier.matchParentSize().graphicsLayer {
@@ -182,6 +203,7 @@ fun Avatar(
                         clip = true
                     },
                 contentScale = ContentScale.Crop,
+                onError = { failedLocalUri = shownLocalUri },
             )
         } else if (fileId != null && photoAlpha != null) {
             AvatarPhoto(

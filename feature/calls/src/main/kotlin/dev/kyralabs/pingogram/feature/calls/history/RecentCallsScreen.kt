@@ -72,7 +72,7 @@ import dev.kyralabs.pingogram.feature.calls.R
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 /**
  * Recent calls (`docs/DESIGN_SYSTEM.md` §6, "Recent calls"), pushed above the screen it opens from: a small
@@ -93,9 +93,10 @@ internal fun RecentCallsScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // The page root paints the wallpaper alone, or the plain theme
+        // surface without one, opaque, so the whole page (background +
+        // foreground) slides as one layer.
+        modifier = modifier.glassPageBackground(),
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
         // keeps the color it had on that container.
         containerColor = Color.Transparent,

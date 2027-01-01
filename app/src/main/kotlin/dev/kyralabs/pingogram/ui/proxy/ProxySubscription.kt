@@ -48,6 +48,15 @@ internal data class ProxyNode(
     val secret: String = "",
 ) {
     override fun toString() = "ProxyNode(protocol=$protocol, …)"
+
+    /**
+     * Stable identity apart from the display [name]: subscriptions reuse
+     * names for different servers, and selection/latency keyed by name alone
+     * connected the first same-named node instead of the tapped one.
+     */
+    val identityKey: String
+        get() = listOf(protocol, server.lowercase(), port.toString(), outboundJson, username, secret)
+            .joinToString("|").hashCode().toUInt().toString(16)
 }
 
 internal object SubscriptionParser {
@@ -422,7 +431,20 @@ internal object SubscriptionParser {
         socksPassword: String = "",
     ): String {
         val outbound = JSONObject(node.outboundJson).put("tag", "proxy")
-        val tunMode = mode != ProxyMode.APP_ONLY
+        // A subscription outbound is untrusted input: fields that reroute it
+        // around the node (detour to another outbound, a bound interface, a
+        // routing mark, its own domain resolver) are stripped, never honoured.
+        listOf("detour", "bind_interface", "routing_mark", "domain_resolver", "domain_strategy")
+            .forEach { outbound.remove(it) }
+        if (outbound.optJSONObject("tls")?.optBoolean("insecure") == true) {
+            ProxyLog.log("engine", "警告：该节点关闭了 TLS 证书校验（skip-cert-verify），连接可能被中间人窃听")
+        }
+        val customInclude = customApps.filter { it != ownPackage }.sorted()
+        // CUSTOM with only this app ticked needs no TUN at all: Telegram
+        // rides the local SOCKS inbound. An empty include_package would be
+        // read by Android as "capture everything", the exact opposite.
+        val tunMode = mode == ProxyMode.GLOBAL ||
+            (mode == ProxyMode.CUSTOM && customInclude.isNotEmpty())
         val dnsServers = JSONArray()
             .put(JSONObject().put("tag", "dns-local").put("type", "local"))
         if (tunMode) {
@@ -459,7 +481,7 @@ internal object SubscriptionParser {
                     }
                 ProxyMode.CUSTOM -> {
                     val include = JSONArray()
-                    customApps.filter { it != ownPackage }.sorted().forEach { include.put(it) }
+                    customInclude.forEach { include.put(it) }
                     tun.put("include_package", include)
                 }
                 ProxyMode.APP_ONLY -> Unit
@@ -473,7 +495,9 @@ internal object SubscriptionParser {
             rules.put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
         }
         val root = JSONObject()
-            .put("log", JSONObject().put("level", "info").put("timestamp", true))
+            // warn, not info: info logs every domain/IP/package the core
+            // routes, in plaintext on disk, for no debugging gain here.
+            .put("log", JSONObject().put("level", "warn").put("timestamp", true))
             .put(
                 "dns",
                 JSONObject()
@@ -514,17 +538,39 @@ internal object SubscriptionFetcher {
     }
 
     private fun get(url: String, userAgent: String): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val parsed = URL(url)
+        require(parsed.protocol == "https" || parsed.protocol == "http") {
+            "订阅链接只支持 http/https"
+        }
+        val conn = parsed.openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 20_000
         conn.setRequestProperty("User-Agent", userAgent)
         try {
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            // A redirect must not downgrade an https subscription (its URL
+            // carries the token) to plaintext.
+            check(parsed.protocol != "https" || conn.url.protocol == "https") {
+                "订阅链接被重定向到非 https，已拒绝"
+            }
+            // Bounded read: a hostile or broken endpoint must not OOM the app.
+            val out = java.io.ByteArrayOutputStream()
+            conn.inputStream.use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    check(out.size() + read <= MAX_BYTES) { "订阅响应过大，已拒绝" }
+                    out.write(buffer, 0, read)
+                }
+            }
+            return out.toString(Charsets.UTF_8.name())
         } finally {
             conn.disconnect()
         }
     }
+
+    private const val MAX_BYTES = 5 * 1024 * 1024
 }
 
 /** Encrypted private storage for the subscription URL + nodes + selection. */
@@ -535,6 +581,8 @@ internal class ProxySubscriptionStore(context: Context) {
         val url: String,
         val nodes: List<ProxyNode>,
         val selectedName: String?,
+        /** [ProxyNode.identityKey] of the selection; [selectedName] is display/legacy fallback. */
+        val selectedKey: String? = null,
         val mode: ProxyMode = ProxyMode.APP_ONLY,
         val customApps: Set<String> = emptySet(),
         /** True when the user left the proxy connected (stage 5.2). */
@@ -558,13 +606,17 @@ internal class ProxySubscriptionStore(context: Context) {
         url: String,
         nodes: List<ProxyNode>,
         selectedName: String?,
+        selectedKey: String? = null,
         mode: ProxyMode? = null,
         customApps: Set<String>? = null,
         connected: Boolean? = null,
         autoRestore: Boolean? = null,
         latencies: Map<String, Int?>? = null,
-    ) {
-        val previous = load()
+    ) = synchronized(LOCK) {
+        // Engine and ViewModel hold separate store instances over the same
+        // prefs: serialise every read-modify-write and commit (not apply),
+        // so a process death cannot resurrect a stale connected=true.
+        val previous = loadLocked()
         val arr = JSONArray()
         nodes.forEach { n ->
             arr.put(
@@ -581,6 +633,7 @@ internal class ProxySubscriptionStore(context: Context) {
         }
         val plain = JSONObject().put("url", url).put("nodes", arr)
             .put("selected", selectedName ?: "")
+            .put("selectedKey", selectedKey ?: previous?.selectedKey ?: "")
             .put("mode", (mode ?: previous?.mode ?: ProxyMode.APP_ONLY).name)
             .put(
                 "customApps",
@@ -590,10 +643,14 @@ internal class ProxySubscriptionStore(context: Context) {
             .put("autoRestore", autoRestore ?: previous?.autoRestore ?: false)
             .put("latencies", latencyJson)
             .toString()
-        prefs.edit().putString(KEY, encrypt(plain)).apply()
+        check(prefs.edit().putString(KEY, encrypt(plain)).commit()) {
+            "代理状态保存失败"
+        }
     }
 
-    fun load(): Saved? {
+    fun load(): Saved? = synchronized(LOCK) { loadLocked() }
+
+    private fun loadLocked(): Saved? {
         val cipherText = prefs.getString(KEY, null) ?: return null
         val plain = runCatching { decrypt(cipherText) }.getOrNull() ?: return null
         val root = runCatching { JSONObject(plain) }.getOrNull() ?: return null
@@ -618,6 +675,7 @@ internal class ProxySubscriptionStore(context: Context) {
             url = root.optString("url"),
             nodes = nodes,
             selectedName = root.optString("selected").ifBlank { null },
+            selectedKey = root.optString("selectedKey").ifBlank { null },
             mode = runCatching { ProxyMode.valueOf(root.optString("mode")) }
                 .getOrDefault(ProxyMode.APP_ONLY),
             customApps = (0 until apps.length()).mapNotNull { apps.optString(it).ifBlank { null } }
@@ -628,7 +686,9 @@ internal class ProxySubscriptionStore(context: Context) {
         )
     }
 
-    fun clear() = prefs.edit().remove(KEY).apply()
+    fun clear() {
+        synchronized(LOCK) { prefs.edit().remove(KEY).commit() }
+    }
 
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -665,6 +725,8 @@ internal class ProxySubscriptionStore(context: Context) {
     }
 
     private companion object {
+        /** One lock for every store instance in the process. */
+        val LOCK = Any()
         const val KEY = "subscription_v1"
         const val ALIAS = "pingogram_proxy_subscription"
     }

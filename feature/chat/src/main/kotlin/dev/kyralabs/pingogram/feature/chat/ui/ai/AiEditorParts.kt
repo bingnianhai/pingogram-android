@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.domain.model.DiffKind
 import dev.kyralabs.pingogram.core.domain.model.DiffText
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialFilterChip as FilterChip
+import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
@@ -60,6 +62,7 @@ import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.text.userContent
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import java.util.Locale as JavaLocale
 import kotlinx.collections.immutable.ImmutableList
 
@@ -128,7 +131,7 @@ internal fun StyleChips(
  * The language to translate into: a read-only filled [TextField] ("Translate into") with
  * [ExposedDropdownMenuDefaults.TrailingIcon], opening the languages by their names in the app's language, sorted.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LanguageField(
     language: String,
@@ -143,6 +146,7 @@ internal fun LanguageField(
     LaunchedEffect(shown) { field.setTextAndPlaceCursorAtEnd(shown) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         TextField(
+            colors = chatGlassFieldColors(),
             state = field,
             readOnly = true,
             lineLimits = TextFieldLineLimits.SingleLine,
@@ -153,9 +157,13 @@ internal fun LanguageField(
                     .fillMaxWidth()
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.canonicalGlass(shape = RoundedCornerShape(16.dp), tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, shadowElevation = 0.dp) {
-            for ((code, name) in named) {
+        DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // Popup window: rows inside must not sample the activity recording.
+            CompositionLocalProvider(LocalGlassModalSurface provides true) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1), modifier = Modifier.canonicalGlass(shape = MenuDefaults.groupShape(index = 0, count = 1).shape, tint = GlassTint.Menu, sampling = GlassSampling.Fallback), containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+            named.forEachIndexed { index, (code, name) ->
                 DropdownMenuItem(
+                    shape = MenuDefaults.itemShape(index, named.size).shape,
                     text = { Text(name) },
                     onClick = {
                         expanded = false
@@ -163,6 +171,8 @@ internal fun LanguageField(
                     },
                     colors = MenuDefaults.itemColors().copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                 )
+            }
+            }
             }
         }
     }

@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.websites
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -155,6 +156,7 @@ private fun Websites(
                 onClick = { onEvent(ConnectedWebsitesEvent.DisconnectAll) },
                 enabled = !state.isDisconnectingAll,
                 colors = destructiveItemColors(),
+                glassTint = GlassTint.Error,
                 iconTone = SettingsIconTone.Error,
             )
         }

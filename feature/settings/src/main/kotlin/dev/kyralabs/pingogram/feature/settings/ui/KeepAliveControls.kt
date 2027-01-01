@@ -1,13 +1,18 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,7 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import dev.kyralabs.pingogram.feature.settings.R
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -31,50 +40,105 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 @Composable
 fun KeepAliveControls() {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     var batteryExempt by remember { mutableStateOf(context.isIgnoringBatteryOptimizations()) }
+    var notificationsEnabled by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+    var notificationRequested by remember { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsEnabled = granted ||
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        // Permanently refused: the system dialog will not show again,
+        // so take the user to the app's notification settings instead.
+        if (!granted && activity?.shouldShowRequestPermissionRationale(
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != true
+        ) {
+            context.openNotificationSettings()
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     batteryExempt = context.isIgnoringBatteryOptimizations()
+                    notificationsEnabled =
+                        NotificationManagerCompat.from(context).areNotificationsEnabled()
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    SettingsGroup(title = "划掉后台保活") {
+    SettingsGroup(title = stringResource(R.string.settings_keep_alive_title)) {
         item(key = "keep_alive_battery") { shapes ->
             SettingsRow(
-                title = "忽略电池优化",
+                title = stringResource(R.string.settings_keep_alive_battery),
                 shapes = shapes,
                 supportingContent = {
                     Text(
                         if (batteryExempt) {
-                            "已放行，系统不会因省电掐断后台连接"
+                            stringResource(R.string.settings_keep_alive_battery_on)
                         } else {
-                            "未放行，划掉后台后可能被系统省电杀掉、收不到消息"
+                            stringResource(R.string.settings_keep_alive_battery_off)
                         },
                     )
                 },
-                trailingContent = { Text(if (batteryExempt) "已放行" else "去放行") },
+                trailingContent = { Text(stringResource(if (batteryExempt) R.string.settings_keep_alive_allowed else R.string.settings_keep_alive_allow)) },
                 onClick = {
                     if (batteryExempt) context.openBatteryOptimizationSettings() else context.requestBatteryExemption()
                 },
             )
         }
+        if (!notificationsEnabled) {
+            item(key = "keep_alive_notifications") { shapes ->
+                SettingsRow(
+                    title = stringResource(R.string.settings_keep_alive_notifications),
+                    shapes = shapes,
+                    supportingContent = {
+                        Text(stringResource(R.string.settings_keep_alive_notifications_off))
+                    },
+                    trailingContent = {
+                        Text(stringResource(R.string.settings_keep_alive_notifications_allow))
+                    },
+                    onClick = {
+                        val permission = Manifest.permission.POST_NOTIFICATIONS
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, permission) !=
+                            PackageManager.PERMISSION_GRANTED &&
+                            (!notificationRequested ||
+                                activity?.shouldShowRequestPermissionRationale(permission) == true)
+                        ) {
+                            notificationRequested = true
+                            notificationLauncher.launch(permission)
+                        } else {
+                            context.openNotificationSettings()
+                        }
+                    },
+                )
+            }
+        }
         item(key = "keep_alive_autostart") { shapes ->
             SettingsRow(
-                title = "自启动与后台管理",
+                title = stringResource(R.string.settings_keep_alive_autostart),
                 shapes = shapes,
                 supportingContent = {
-                    Text("在系统/厂商设置里允许自启动与后台运行，重启和划掉后台后也能自己回来收消息")
+                    Text(stringResource(R.string.settings_keep_alive_autostart_body))
                 },
-                trailingContent = { Text("去设置") },
+                trailingContent = { Text(stringResource(R.string.settings_keep_alive_open_settings)) },
                 onClick = { context.openAutostartSettings() },
             )
         }
     }
+}
+
+private fun Context.openNotificationSettings() {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    if (!startFirst(intent)) openAppDetails()
 }
 
 private fun Context.isIgnoringBatteryOptimizations(): Boolean =

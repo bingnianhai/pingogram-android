@@ -20,7 +20,6 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -32,7 +31,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -69,10 +67,14 @@ class FileBookmarkRepository internal constructor(
     /** The tags and the bookmarks; null until read. */
     private val store = MutableStateFlow<BookmarkStore?>(null)
     private val mutex = Mutex()
+    private val sessionClear = SessionClearGuard()
 
     init {
         // Subscribed before the constructor returns, as for every TdlibUpdateCache.
-        client.updateRouter(scope).onSessionEnd { scope.launch { clear() } }
+        client.updateRouter(scope).onSessionEnd {
+            val epoch = sessionClear.sessionEnded { store.value = BookmarkStore() }
+            scope.launch { clear(epoch) }
+        }
     }
 
     override val bookmarks: Flow<ImmutableList<Bookmark>> =
@@ -182,18 +184,20 @@ class FileBookmarkRepository internal constructor(
 
     private suspend fun change(transform: (BookmarkStore) -> BookmarkStore): Outcome<Unit> =
         mutex.withLock {
+            sessionClear.changeStarted()
             val next = transform(store.value ?: withContext(io) { readBookmarks(file) }.also { store.value = it })
-            store.value = next
             try {
                 file?.let { target -> withContext(io) { writeBookmarks(target, next) } }
+                store.value = next
                 Outcome.Success(Unit)
             } catch (error: IOException) {
                 Outcome.Failure(DomainError.Unknown(code = 0, message = "Bookmarks not saved: ${error.message}"))
             }
         }
 
-    private suspend fun clear() {
+    private suspend fun clear(epoch: Long) {
         mutex.withLock {
+            if (!sessionClear.shouldClear(epoch)) return@withLock
             store.value = BookmarkStore()
             withContext(io) { file?.delete() }
         }

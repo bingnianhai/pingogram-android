@@ -5,7 +5,6 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,8 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialPlainTooltip as PlainTo
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SheetValue
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
@@ -150,7 +151,7 @@ private fun GroupCallRow(onClick: () -> Unit) {
             Box(
                 Modifier
                     .size(MaterialTheme.sizes.avatarRow)
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.PrimaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

@@ -11,6 +11,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -102,7 +103,7 @@ internal fun ProfileRoute(
     )
     val userId = (state as? ProfileUiState.Content)?.header?.userId
     // Stage 9.6: local identity editing, never for one's own account.
-    var localIdentityOpen by remember { mutableStateOf(false) }
+    var localIdentityUserId by remember { mutableStateOf<Long?>(null) }
     val localIdentityOverride by localIdentityEditor.override.collectAsStateWithLifecycle()
     val canEditLocalIdentity =
         userId != null && (state as? ProfileUiState.Content)?.actions?.isSelf == false
@@ -128,26 +129,38 @@ internal fun ProfileRoute(
                 if (canEditLocalIdentity) {
                     {
                         localIdentityEditor.open(userId)
-                        localIdentityOpen = true
+                        localIdentityUserId = userId
                     }
                 } else {
                     null
                 },
         )
     }
-    if (localIdentityOpen) {
-        dev.kyralabs.pingogram.core.ui.component.LocalIdentityEditDialog(
-            initial = localIdentityOverride,
-            onSave = { override ->
-                localIdentityEditor.save(override)
-                localIdentityOpen = false
-            },
-            onRestore = {
-                localIdentityEditor.restore()
-                localIdentityOpen = false
-            },
-            onDismiss = { localIdentityOpen = false },
-        )
+    // Only once this user's own override has loaded (R37), captured once so a late store
+    // emission cannot wipe what is being typed.
+    LaunchedEffect(localIdentityEditor) {
+        localIdentityEditor.saveFailed.collect {
+            snackbarHostState.showSnackbar("本地编辑保存失败，已恢复原样")
+        }
+    }
+    localIdentityUserId?.let { editingId ->
+        localIdentityOverride?.takeIf { it.userId == editingId }?.let { loaded ->
+            key(editingId) {
+                val initial = remember { loaded.override }
+                dev.kyralabs.pingogram.core.ui.component.LocalIdentityEditDialog(
+                    initial = initial,
+                    onSave = { override ->
+                        localIdentityEditor.save(override)
+                        localIdentityUserId = null
+                    },
+                    onRestore = {
+                        localIdentityEditor.restore()
+                        localIdentityUserId = null
+                    },
+                    onDismiss = { localIdentityUserId = null },
+                )
+            }
+        }
     }
     ProfileDialogs((state as? ProfileUiState.Content)?.dialog, viewModel::onEvent)
     reportSheet?.let { ReportProfileSheet(it, viewModel.reportComment, viewModel::onEvent) }
