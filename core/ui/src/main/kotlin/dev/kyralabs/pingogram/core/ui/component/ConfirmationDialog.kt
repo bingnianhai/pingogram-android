@@ -47,6 +47,5 @@ fun ConfirmationDialog(
         icon = icon?.let { { Icon(painter = painterResource(it), contentDescription = null) } },
         title = { Text(title) },
         text = { Text(text) },
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
     )
 }

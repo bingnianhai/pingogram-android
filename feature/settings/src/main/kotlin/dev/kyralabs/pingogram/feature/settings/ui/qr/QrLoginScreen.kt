@@ -1,12 +1,14 @@
 package dev.kyralabs.pingogram.feature.settings.ui.qr
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -210,7 +212,7 @@ internal fun StepBadge(icon: Int) {
     val badgeSize = MaterialTheme.sizes.headlineBadge
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(badgeSize).background(colors.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+        Modifier.size(badgeSize).canonicalGlass(shape = MaterialShapes.Cookie9Sided.toShape(), tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Half),
         Alignment.Center,
     ) {
         Icon(

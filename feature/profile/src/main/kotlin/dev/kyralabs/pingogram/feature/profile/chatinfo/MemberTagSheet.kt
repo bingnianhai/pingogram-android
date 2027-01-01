@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.profile.chatinfo
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +54,9 @@ import dev.kyralabs.pingogram.core.domain.model.MemberTagLimits
 import dev.kyralabs.pingogram.core.domain.model.MessageSender
 import dev.kyralabs.pingogram.core.ui.component.Avatar
 import dev.kyralabs.pingogram.core.ui.component.PingogramBottomSheet
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.UiText
@@ -84,9 +87,11 @@ internal fun MemberTagPill(
         text = tag,
         modifier =
             modifier
-                .background(
-                    if (isAdministrator) colors.primaryContainer else colors.surfaceContainerHighest,
-                    CircleShape,
+                .clip(CircleShape)
+                .canonicalGlass(
+                    shape = CircleShape,
+                    tint = if (isAdministrator) GlassTint.PrimaryContainer else GlassTint.SurfaceHighest,
+                    sampling = GlassSampling.Fallback,
                 ).padding(horizontal = spacing.small, vertical = spacing.extraSmall),
         color = if (isAdministrator) colors.onPrimaryContainer else colors.onSurfaceVariant,
         maxLines = 1,
@@ -270,7 +275,8 @@ private fun TagPreview(editor: MemberTagEditor) {
             Modifier
                 .fillMaxWidth()
                 .clearAndSetSemantics {}
-                .background(colors.surface, MaterialTheme.shapes.large)
+                .clip(MaterialTheme.shapes.large)
+                .canonicalGlass(shape = MaterialTheme.shapes.large, tint = GlassTint.Card, sampling = GlassSampling.Fallback)
                 .padding(spacing.medium),
         verticalArrangement = Arrangement.spacedBy(spacing.small),
     ) {
@@ -312,7 +318,8 @@ private fun PreviewBubble(
     Column(
         modifier =
             modifier
-                .background(colors.surfaceContainerHigh, MaterialTheme.shapes.extraLarge)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Panel, sampling = GlassSampling.Fallback)
                 .padding(horizontal = spacing.medium, vertical = spacing.small),
         verticalArrangement = Arrangement.spacedBy(spacing.extraSmall),
     ) {

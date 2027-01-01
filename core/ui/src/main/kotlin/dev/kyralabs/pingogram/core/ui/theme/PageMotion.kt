@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -17,7 +15,8 @@ import androidx.compose.ui.unit.IntOffset
  * The one page-transition system (stage 4.0 architecture, stage 4.1b
  * parameters).
  *
- * A page is one opaque layer (its root paints the aurora background, so
+ * A page is one opaque layer (its root paints the page background —
+ * wallpaper or plain theme surface — so
  * background and foreground are the same layer) and the only things that
  * move are horizontal offsets, all read off one progress:
  *
@@ -27,17 +26,9 @@ import androidx.compose.ui.unit.IntOffset
  *   of one flat sheet replacing another;
  * - pop: the page slides back out to the end edge, the page below
  *   returning from its parallax offset as the dim lifts;
- * - predictive back seeks the slide-out with the finger on a linear
- *   clock ([pagePredictivePopEnter]/[pagePredictivePopExit]): a seeked
- *   transition's play time is the gesture's fraction of its duration,
- *   so the iOS curve above would put the page most of the way out at
- *   half a gesture and then crawl the rest after release — the
- *   incoherent, not-with-the-finger feel the owner recorded
- *   (2027-01-01). Linear makes page offset and finger progress the
- *   same fraction, and committing or cancelling continues at that
- *   speed. The page below does not parallax under a finger either: it
- *   stays where it will land, dimmed, and is uncovered in place, so
- *   its wallpaper never slides against the leaving page's;
+ * - predictive back seeks the same slide-out with the finger — cover,
+ *   parallax, dim, leading-edge shadow and the bottom bar all read the
+ *   one progress, so the gesture and the button travel the same path;
  * - tabs and graph swaps are instant opaque switches (the bottom-bar
  *   indicator carries that motion), never a crossfade.
  *
@@ -99,35 +90,6 @@ val pagePopProgressSpec: FiniteAnimationSpec<Float>
  */
 val toolbarSlideSpec: FiniteAnimationSpec<IntOffset>
     get() = spring(dampingRatio = 0.82f, stiffness = 380f)
-
-/** The predictive slide's spec: linear, so a seeked fraction is the page's fraction (see above). */
-val pagePredictiveSlideSpec: FiniteAnimationSpec<IntOffset>
-    get() = tween(durationMillis = PAGE_POP_MS, easing = LinearEasing)
-
-/** The predictive dim's spec, on the same linear clock as the slide it dims under. */
-val pagePredictiveDimSpec: FiniteAnimationSpec<Float>
-    get() = tween(durationMillis = PAGE_POP_MS, easing = LinearEasing)
-
-/**
- * The page a predictive back returns to: already where it will land (no parallax under a finger),
- * dimmed by [PAGE_DIM_ALPHA] at the gesture's start and lifting to full as the page above leaves.
- * The dim is the page's own alpha over the shell's identical wallpaper, so nothing ghosts.
- */
-fun AnimatedContentTransitionScope<*>.pagePredictivePopEnter(): EnterTransition =
-    fadeIn(animationSpec = pagePredictiveDimSpec, initialAlpha = 1f - PAGE_DIM_ALPHA) +
-        slideIntoContainer(
-            towards = SlideDirection.End,
-            animationSpec = pagePredictiveSlideSpec,
-            initialOffset = { 0 },
-        )
-
-/** A page leaves on a predictive back gesture: full-width slide out, seeked 1:1 by the finger. */
-fun AnimatedContentTransitionScope<*>.pagePredictivePopExit(): ExitTransition =
-    slideOutOfContainer(
-        towards = SlideDirection.End,
-        animationSpec = pagePredictiveSlideSpec,
-        targetOffset = { fullOffset -> fullOffset },
-    )
 
 /** A pushed page comes in: full-width slide from the end edge, opaque, no fade. */
 fun AnimatedContentTransitionScope<*>.pageEnter(): EnterTransition =

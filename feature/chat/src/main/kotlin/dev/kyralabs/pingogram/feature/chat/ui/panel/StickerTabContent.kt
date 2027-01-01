@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.Dp
 import dev.kyralabs.pingogram.core.domain.model.EmojiCategory
 import dev.kyralabs.pingogram.core.domain.model.Sticker
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
@@ -73,6 +72,7 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.preview.PanelPreviewData
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -97,7 +97,7 @@ internal fun StickerTabContent(
         }
 
         StickerTab.Empty -> {
-            EmptyState(
+            ChatGlassEmptyState(
                 scene = Illustrations.s29,
                 title = stringResource(R.string.panel_stickers_empty_title),
                 body = stringResource(R.string.panel_stickers_empty_body),
@@ -105,7 +105,7 @@ internal fun StickerTabContent(
         }
 
         is StickerTab.Error -> {
-            EmptyState(
+            ChatGlassEmptyState(
                 scene = Illustrations.s06,
                 title = stringResource(R.string.panel_stickers_error_title),
                 body = errorText(tab.error),

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,7 +43,7 @@ import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.errorMessage
 import dev.kyralabs.pingogram.core.ui.text.isDebuggable
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chats.R
@@ -102,16 +103,16 @@ internal fun CatchUpScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
-        modifier = modifier.glassAuroraBackground(),
+        modifier = modifier.glassPageBackground(),
         topBar = { CatchUpTopBar(state.stage, onEvent, onBack) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Stage 10.2: no alpha veil; transparent over the page
+        // background, AMOLED black opaque by choice.
         containerColor =
             if (dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack()) {
                 MaterialTheme.colorScheme.surface
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                    alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
-                )
+                Color.Transparent
             },
     ) { padding ->
         Box(

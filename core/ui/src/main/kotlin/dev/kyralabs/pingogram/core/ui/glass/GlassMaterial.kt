@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -325,7 +324,7 @@ fun GlassMaterialFilledTonalIconToggleButton(
 fun GlassMaterialFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = GlassShapes.Row,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     elevation: FloatingActionButtonElevation? = null,
@@ -395,7 +394,7 @@ private fun chipImpl(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        shape = RoundedCornerShape(50),
+        shape = GlassShapes.Pill,
         tint = if (selected) { GlassTint.Selected } else { GlassTint.Surface },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         // Stage 5.8 (owner: 全仓遍历假玻璃): chips refract for real at
@@ -416,7 +415,7 @@ fun GlassMaterialAssistChip(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: ChipColors? = null,
     elevation: ChipElevation? = null,
     border: BorderStroke? = null,
@@ -431,7 +430,7 @@ fun GlassMaterialSuggestionChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: ChipColors? = null,
     elevation: ChipElevation? = null,
     border: BorderStroke? = null,
@@ -448,7 +447,7 @@ fun GlassMaterialFilterChip(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: SelectableChipColors? = null,
     elevation: SelectableChipElevation? = null,
     border: BorderStroke? = null,
@@ -466,7 +465,7 @@ fun GlassMaterialInputChip(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     avatar: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     colors: SelectableChipColors? = null,
     elevation: SelectableChipElevation? = null,
     border: BorderStroke? = null,
@@ -512,9 +511,9 @@ fun GlassMaterialCheckbox(
             modifier = Modifier
                 .size(24.dp)
                 .alpha(if (enabled) 1f else 0.45f)
-                .clip(RoundedCornerShape(7.dp))
+                .clip(GlassShapes.Checkbox)
                 .canonicalGlass(
-                    shape = RoundedCornerShape(7.dp),
+                    shape = GlassShapes.Checkbox,
                     tint = if (checked) { GlassTint.Primary } else { GlassTint.Row },
                     sampling = GlassSampling.Fallback,
                 ),
@@ -642,9 +641,9 @@ fun GlassMaterialSwitch(
             modifier = Modifier
                 .size(width = 52.dp, height = 32.dp)
                 .alpha(if (enabled) 1f else 0.45f)
-                .clip(RoundedCornerShape(50))
+                .clip(GlassShapes.Pill)
                 .canonicalGlass(
-                    shape = RoundedCornerShape(50),
+                    shape = GlassShapes.Pill,
                     tint = if (checked) GlassTint.Selected else GlassTint.Row,
                     sampling = GlassSampling.Half,
                 ),
@@ -767,7 +766,7 @@ internal fun Modifier.glassRow(
     // backdrop sampling); only floating controls refract for real.
     // Stage 4.3 exception (owner: every conversation row liquid glass
     // like the floating bar): the chat-list rows opt into Half-tier
-    // true refraction of the static aurora backdrop (LocalGlassBackdrop
+    // true refraction of the static page backdrop (LocalGlassBackdrop
     // there is the background recording, not the list recording the
     // rows sit in, so no self-sampling). Half resolution per axis is
     // the scroll budget; never Full per row.
@@ -1397,7 +1396,7 @@ fun GlassMaterialSlider(
     val scheme = MaterialTheme.colorScheme
     val fillBrush = remember(scheme.primary) {
         Brush.horizontalGradient(
-            listOf(scheme.primary.copy(alpha = 0.85f), scheme.primary.copy(alpha = 0.95f)),
+            listOf(scheme.primary.copy(alpha = GlassCanonical.FILL_ALPHA_START), scheme.primary.copy(alpha = GlassCanonical.FILL_ALPHA_END)),
         )
     }
     androidx.compose.material3.Slider(
@@ -1408,8 +1407,8 @@ fun GlassMaterialSlider(
         onValueChangeFinished = onValueChangeFinished,
         colors = androidx.compose.material3.SliderDefaults.colors(
             thumbColor = Color.Transparent,
-            activeTrackColor = scheme.primary.copy(alpha = 0.85f),
-            inactiveTrackColor = scheme.surfaceVariant.copy(alpha = 0.45f),
+            activeTrackColor = scheme.primary.copy(alpha = GlassCanonical.FILL_ALPHA_START),
+            inactiveTrackColor = scheme.surfaceVariant.copy(alpha = GlassCanonical.INACTIVE_TRACK_ALPHA),
             activeTickColor = Color.Transparent,
             inactiveTickColor = Color.Transparent,
         ),
@@ -1439,8 +1438,8 @@ fun GlassMaterialSlider(
                     Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(50))
-                        .canonicalGlass(shape = RoundedCornerShape(50), sampling = GlassSampling.Fallback)
+                        .clip(GlassShapes.Pill)
+                        .canonicalGlass(shape = GlassShapes.Pill, sampling = GlassSampling.Fallback)
                         .drawWithContent {
                             drawContent()
                             val span = (valueRange.endInclusive - valueRange.start)

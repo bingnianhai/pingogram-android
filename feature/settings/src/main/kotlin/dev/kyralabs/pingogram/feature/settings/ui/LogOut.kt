@@ -1,5 +1,7 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import androidx.compose.ui.graphics.Color
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemShapes
@@ -8,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +50,7 @@ internal fun LogOutItem(
         onClick = onClick,
         enabled = !isLoggingOut,
         colors = destructiveItemColors(),
+        glassTint = GlassTint.Error,
         leading = { LogOutBadge(enabled = !isLoggingOut) },
     )
 }
@@ -72,16 +74,14 @@ private fun LogOutBadge(enabled: Boolean) {
 @Composable
 internal fun destructiveItemColors(): ListItemColors {
     val error = MaterialTheme.colorScheme.error
-    val container = settingsRowContainerColor()
+    // Stage 10.2: the row body is canonicalGlass GlassTint.Error (passed by
+    // callers); no alpha-composited flat container.
     return settingsRowColors(
         contentColor = error,
         leadingContentColor = error,
-        containerColor = error.copy(alpha = DESTRUCTIVE_TINT).compositeOver(container),
+        containerColor = Color.Transparent,
     )
 }
-
-/** How much of the error role tints a destructive row's container. */
-private const val DESTRUCTIVE_TINT = 0.12f
 
 /** The destructive confirmation ([ConfirmationDialog]). */
 @Composable

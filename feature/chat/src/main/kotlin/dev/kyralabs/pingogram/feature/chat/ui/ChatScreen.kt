@@ -3,7 +3,6 @@ package dev.kyralabs.pingogram.feature.chat.ui
 import androidx.annotation.StringRes
 import androidx.camera.core.SurfaceRequest
 import androidx.compose.foundation.background
-import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.Text
@@ -116,7 +115,6 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassBackdrop
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassBackdrop
 import dev.kyralabs.pingogram.core.ui.glass.glassContentSource
 import dev.kyralabs.pingogram.core.ui.glass.rememberGlassBackdrop
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.feature.chat.ui.wallpaper.ConversationBarSlot
 import dev.kyralabs.pingogram.feature.chat.ui.wallpaper.ConversationSheet
 import dev.kyralabs.pingogram.feature.chat.ui.wallpaper.ConversationWallpaperLayer
@@ -255,8 +253,10 @@ internal fun ChatScreen(
     // wallpaper — so the reply/edit/share menu blurred the global
     // image over a chat with its own wallpaper (owner: 割裂).
     val screenBackdrop = rememberGlassBackdrop()
-    // Stage 4.0: opaque page root (own aurora) so the cover slides as one layer.
-    Box(modifier.glassAuroraBackground(useGlobalWallpaper = false).conversationKeys(state, searching = search != null, onEvent)) {
+    // Stage 10.2: opaque plain-surface root so the cover slides as one
+    // layer; the user's chat wallpaper paints inside the sheet, and no
+    // global wallpaper shows in a conversation.
+    Box(modifier.background(MaterialTheme.colorScheme.surface).conversationKeys(state, searching = search != null, onEvent)) {
         PausedUnderMenu(lift) {
             ChatScaffold(
                 screenBackdrop = screenBackdrop,
@@ -362,7 +362,7 @@ private fun ChatScaffold(
             topBar = {
               CompositionLocalProvider(LocalGlassBackdrop provides screenBackdrop) {
                 tracedDisposal("chat.topBars.dispose") {
-                    ConversationBarSlot { barColor ->
+                    ConversationBarSlot {
                         Column {
                             SearchTopBarSlot(
                                 searching = search != null && selection == null,
@@ -382,7 +382,6 @@ private fun ChatScaffold(
                                     topicAction = topicAction,
                                     connection = connection,
                                     onSetMuted = { onEvent(ChatEvent.SetMuted(it)) },
-                                    containerColor = barColor,
                                 )
                             }
                             // Saved Messages' and a forum's tabs, below its top bar as the folder tabs below the chat

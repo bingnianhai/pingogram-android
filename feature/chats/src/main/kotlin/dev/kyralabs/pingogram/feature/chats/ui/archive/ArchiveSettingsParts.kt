@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.chats.ui.archive
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemColors
@@ -53,7 +53,10 @@ import dev.kyralabs.pingogram.core.ui.component.HiddenTitle
 import dev.kyralabs.pingogram.core.ui.component.performToggle
 import dev.kyralabs.pingogram.core.ui.component.rememberTwoRowTitles
 import dev.kyralabs.pingogram.core.ui.component.windowMargin
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -70,13 +73,9 @@ import dev.kyralabs.pingogram.core.ui.R as UiR
 @Composable
 @ReadOnlyComposable
 internal fun archivePageColor(): Color =
-    if (isAmoledBlack()) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null) 0.18f else 0.52f,
-        )
-    }
+    // Stage 10.2: no alpha veil bypassing GlassSettings; transparent
+    // over the page background, AMOLED black opaque by choice.
+    if (isAmoledBlack()) MaterialTheme.colorScheme.surface else Color.Transparent
 
 /**
  * The colors of a row: the segmented list item's on `surface`, or `surfaceContainer` with AMOLED black, where the page
@@ -105,7 +104,7 @@ internal fun ArchivePageScaffold(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.glassAuroraBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.glassPageBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's color, which the transparent top bar shares.
         containerColor = archivePageColor(),
         topBar = { ArchivePageTopBar(title, onBack, scrollBehavior) },
@@ -263,7 +262,8 @@ internal fun ArchivePageSegment(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(pageRowColors().containerColor, shapes.shape),
+                .clip(shapes.shape)
+                .canonicalGlass(shape = shapes.shape, tint = GlassTint.Row, sampling = GlassSampling.Half),
         content = content,
     )
 }

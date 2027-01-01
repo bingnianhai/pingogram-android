@@ -156,8 +156,6 @@ private fun Controls(
             visible = true,
             speed = speed,
             onChange = { onEvent(NowPlayingEvent.ChangeSpeed) },
-            containerColor = colors.secondaryContainer,
-            contentColor = colors.onSecondaryContainer,
         )
     }
     // Playback controls keep their order in right-to-left languages, as the media's time runs left to right.

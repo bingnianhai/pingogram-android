@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator as MaterialLinearWavyProgressIndicator
@@ -279,7 +278,7 @@ fun GlassMaterialLinearWavyProgressIndicator(
 
 @Composable
 private fun Modifier.glassProgressPill(): Modifier {
-    val shape = RoundedCornerShape(50)
+    val shape = GlassShapes.Pill
     return clip(shape).canonicalGlass(
         shape = shape,
         tint = GlassTint.Row,

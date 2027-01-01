@@ -20,7 +20,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialToggleButton as ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -140,7 +139,6 @@ private fun FormatButtons(
     onSelect: (ExportFormat) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
     Row(
         Modifier
             .fillMaxWidth()
@@ -169,7 +167,6 @@ private fun FormatButtons(
                     } else {
                         ButtonGroupDefaults.connectedTrailingButtonShapes()
                     },
-                colors = colors,
             ) {
                 val typography = MaterialTheme.typography
                 Text(

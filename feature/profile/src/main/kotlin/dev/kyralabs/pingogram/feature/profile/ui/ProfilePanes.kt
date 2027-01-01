@@ -1,6 +1,6 @@
 package dev.kyralabs.pingogram.feature.profile.ui
 
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -124,7 +124,7 @@ internal fun SupportingPanes(
         supportingPane = {
             SchemeAnimatedPane(modifier = Modifier.paneContainer(twoPanes = true, last = true)) { supporting() }
         },
-        modifier = modifier.glassAuroraBackground(),
+        modifier = modifier.glassPageBackground(),
     )
 }
 

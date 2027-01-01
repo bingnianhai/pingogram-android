@@ -57,7 +57,7 @@ import dev.kyralabs.pingogram.feature.contacts.ui.row
 import dev.kyralabs.pingogram.feature.contacts.ui.rowInsets
 import kotlinx.collections.immutable.ImmutableList
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 
 /**
  * The Birthdays page (`REQUIREMENTS.md` FR-X18, `docs/DESIGN_SYSTEM.md` §6 "Birthdays"), pushed above the Contacts
@@ -76,9 +76,9 @@ internal fun BirthdaysScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
+        // Stage 4.0: the page root paints its own page background, opaque, so the
         // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        modifier = modifier.glassPageBackground(),
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it.
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,

@@ -67,7 +67,7 @@ import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.glass.GlassIconButton
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassBackdrop
 import dev.kyralabs.pingogram.core.ui.glass.GlassSettings
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import dev.kyralabs.pingogram.core.ui.glass.glassBackdropSource
 import dev.kyralabs.pingogram.core.ui.glass.glassContentSource
 import dev.kyralabs.pingogram.core.ui.glass.rememberGlassBackdrop
@@ -158,10 +158,11 @@ internal fun ContactsScreen(
     // Stage 2.6 floating layer: body recorded, header/action group sample it.
     // Stage 3.2 perf: one recording (the list's), header samples it too.
     val listBackdrop = rememberGlassBackdrop()
-    // Same page rule as the chat list: a set global wallpaper shows and
-    // the glass rows refract it; with none the page is the solid theme
-    // surface (no aurora) and rows sample a recorded solid layer.
-    val solidPage = GlassSettings.backgroundUri == null
+    // Stage 10.2 page rule, same as the chat list: a set global
+    // wallpaper shows and the glass rows refract it; with none (or a
+    // wallpaper that failed to decode) the page is the plain theme
+    // surface and rows sample a recorded solid layer.
+    val solidPage = !GlassSettings.hasCustomBackgroundBitmap
     val pageSurface = MaterialTheme.colorScheme.surface
     val pageBackdrop = rememberGlassBackdrop()
     val inheritedBackdrop = LocalGlassBackdrop.current
@@ -176,7 +177,7 @@ internal fun ContactsScreen(
             LocalGlassBackdrop provides if (solidPage) pageBackdrop else inheritedBackdrop,
         ) {
         Scaffold(
-            modifier = (if (solidPage) modifier.background(pageSurface) else modifier.glassAuroraBackground()).nestedScroll(pullReveal.connection),
+            modifier = modifier.glassPageBackground().nestedScroll(pullReveal.connection),
             // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
             // keeps the color it had on that container.
             containerColor = Color.Transparent,
@@ -213,7 +214,7 @@ internal fun ContactsScreen(
                     Modifier.consumeWindowInsets(innerPadding),
                     // Stage 9.3: no veil (same as the chat list) — the
                     // sheet's top edge read as an occluding band across
-                    // the header; wallpaper/aurora continuous, glass rows
+                    // the header; page background continuous, glass rows
                     // carry their own tint.
                     color = if (solidPage) pageSurface else Color.Transparent,
                     surround = if (solidPage) pageSurface else Color.Transparent,

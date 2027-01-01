@@ -1,8 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.stickers.create
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -71,7 +68,6 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.settings.R
 import dev.kyralabs.pingogram.feature.settings.ui.account.StepProgress
 import dev.kyralabs.pingogram.feature.settings.ui.account.StepText
-import dev.kyralabs.pingogram.feature.settings.ui.settingsRowContainerColor
 import java.io.File
 import java.text.NumberFormat
 import kotlinx.collections.immutable.ImmutableList
@@ -161,8 +157,7 @@ private fun StickerTileItem(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(settingsRowContainerColor())
+                    .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Row, sampling = GlassSampling.Half)
                     .combinedClickable(
                         enabled = !state.isPublishing,
                         onLongClick = {
@@ -189,7 +184,7 @@ private fun StickerTileItem(
                         .align(Alignment.BottomEnd)
                         .padding(MaterialTheme.spacing.small)
                         .size(MaterialTheme.sizes.avatarExtraSmall)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                        .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half)
                         .clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
             ) { Text(sticker.emoji, style = MaterialTheme.typography.titleMedium) }
@@ -261,8 +256,7 @@ private fun PreparingTile(modifier: Modifier = Modifier) {
     Box(
         modifier =
             modifier
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(settingsRowContainerColor())
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Row, sampling = GlassSampling.Half)
                 .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { LoadingIndicator() }
@@ -278,12 +272,7 @@ private fun AddStickerTile(
     Column(
         modifier =
             modifier
-                .clip(MaterialTheme.shapes.extraLarge)
-                .border(
-                    DividerDefaults.Thickness * 2,
-                    MaterialTheme.colorScheme.outline,
-                    MaterialTheme.shapes.extraLarge,
-                ).combinedClickable(onClick = { onEvent(NewStickerSetEvent.AddSticker) })
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Transparent, sampling = GlassSampling.Half).combinedClickable(onClick = { onEvent(NewStickerSetEvent.AddSticker) })
                 .clearAndSetSemantics {
                     contentDescription = label
                     role = Role.Button
@@ -307,8 +296,7 @@ internal fun StickerStrip(stickers: ImmutableList<StickerTile>) {
         modifier =
             Modifier
                 .padding(top = MaterialTheme.spacing.small)
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(settingsRowContainerColor())
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.Row, sampling = GlassSampling.Half)
                 .padding(MaterialTheme.spacing.medium)
                 .clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),

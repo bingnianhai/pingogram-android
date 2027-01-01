@@ -53,7 +53,6 @@ internal fun RenameCommunityDialog(
         Surface(
             shape = AlertDialogDefaults.shape,
             color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
         ) {
             RenameCommunityContent(name, isBusy, onEvent)
         }

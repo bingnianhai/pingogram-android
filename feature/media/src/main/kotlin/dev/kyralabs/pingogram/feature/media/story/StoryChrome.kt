@@ -1,5 +1,8 @@
 package dev.kyralabs.pingogram.feature.media.story
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.icu.text.MeasureFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.Measure
@@ -13,7 +16,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +50,6 @@ import androidx.compose.material3.IconButtonDefaults
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconToggleButton as IconToggleButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -209,7 +210,7 @@ private fun StoryTitle(
                     modifier =
                         Modifier
                             .padding(start = MaterialTheme.spacing.small)
-                            .background(MaterialTheme.colorScheme.error, CircleShape)
+                            .canonicalGlass(shape = CircleShape, tint = GlassTint.ErrorStrong, sampling = GlassSampling.Half)
                             .padding(horizontal = MaterialTheme.spacing.small),
                     color = MaterialTheme.colorScheme.onError,
                     maxLines = 1,

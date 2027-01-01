@@ -1,8 +1,10 @@
 package dev.kyralabs.pingogram.feature.settings.ui.keywords
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -405,14 +407,13 @@ internal fun KeywordFoldersContent(
         item(key = TITLE) { PickerTitle(stringResource(R.string.settings_keyword_alerts_folders_title)) }
         items(state.folders, key = { it.id }) { folder ->
             val checked = folder.id in chosen
-            val (shape, color) = pickerRowLook(checked)
+            val (shape, tint) = pickerRowLook(checked)
             ListItem(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = MaterialTheme.spacing.small)
-                        .clip(shape)
-                        .background(color)
+                        .canonicalGlass(shape = shape, tint = tint, sampling = GlassSampling.Half)
                         .toggleable(
                             checked,
                             role = Role.Checkbox,

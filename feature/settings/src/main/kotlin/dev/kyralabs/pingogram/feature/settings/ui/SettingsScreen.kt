@@ -32,7 +32,6 @@ import dev.kyralabs.pingogram.core.ui.component.LocalIsDemo
 import dev.kyralabs.pingogram.core.ui.component.TabHeader
 import dev.kyralabs.pingogram.core.ui.component.TabHeaderTitle
 import dev.kyralabs.pingogram.core.ui.component.screenContentWindowInsets
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -149,7 +148,7 @@ internal fun SettingsScreen(
         ).transition
     val onOpen = homeOpener(onOpenPage, onOpenSubPage)
     Scaffold(
-        modifier = modifier.glassAuroraBackground().nestedScroll(scrollBehavior.nestedScrollConnection).testTag(SETTINGS_HOME_TEST_TAG),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection).testTag(SETTINGS_HOME_TEST_TAG),
         // The page's color, which the transparent top bar shares.
         containerColor = settingsPageColor(),
         // The tabs' large header, morphing in the draw phase as the page

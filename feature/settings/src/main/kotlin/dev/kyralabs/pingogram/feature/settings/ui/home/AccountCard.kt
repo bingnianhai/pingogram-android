@@ -1,7 +1,5 @@
 package dev.kyralabs.pingogram.feature.settings.ui.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -117,7 +115,7 @@ internal fun AccountCard(
                 if (account.isPremium && !LocalIsDemo.current) {
                     AccountLabel(
                         text = stringResource(R.string.settings_account_premium),
-                        container = colors.tertiaryContainer,
+                        tint = GlassTint.TertiaryContainer,
                         content = colors.onTertiaryContainer,
                         modifier = Modifier.padding(vertical = spacing.extraSmall),
                     )
@@ -125,7 +123,7 @@ internal fun AccountCard(
                 if (LocalIsDemo.current) {
                     AccountLabel(
                         text = stringResource(R.string.settings_account_demo),
-                        container = colors.onPrimaryContainer,
+                        tint = GlassTint.Primary,
                         content = colors.primaryContainer,
                         modifier = Modifier.padding(top = spacing.extraSmall),
                     )
@@ -159,8 +157,7 @@ private fun CardAvatar(account: AccountUiModel) {
                 Modifier
                     .align(Alignment.BottomEnd)
                     .size(sizes.avatarBadge)
-                    .background(colors.tertiaryContainer, CircleShape)
-                    .border(sizes.avatarRing, colors.primaryContainer, CircleShape)
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.TertiaryContainer, sampling = GlassSampling.Half)
                     .padding((sizes.avatarBadge - sizes.badgeIcon) / 2),
             tint = colors.onTertiaryContainer,
         )

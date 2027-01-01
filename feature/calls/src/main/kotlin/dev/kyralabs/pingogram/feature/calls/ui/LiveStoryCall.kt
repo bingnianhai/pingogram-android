@@ -20,11 +20,12 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButto
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSnackbarHost as SnackbarHost
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -128,8 +129,7 @@ private fun LiveStoryHeader(
             maxLines = 1,
             modifier =
                 Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.error)
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.ErrorStrong)
                     .padding(horizontal = spacing.small, vertical = spacing.extraSmall),
         )
         IconButton(

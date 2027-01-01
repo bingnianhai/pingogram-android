@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -210,7 +209,8 @@ internal fun ChatBottomBar(
         } else {
             // The composer floats over the messages (docs/DESIGN_SYSTEM.md §6): no bar behind it in any state, the bars
             // above the pill on a card of their own, an open panel on the surface.
-            Surface(color = Color.Transparent) {
+            // Stage 10.2: no Material surface behind the floating composer.
+            Box {
                 when (shown) {
                     is ComposerUiState.Unavailable -> {
                         UnavailableLabel(shown.reason)

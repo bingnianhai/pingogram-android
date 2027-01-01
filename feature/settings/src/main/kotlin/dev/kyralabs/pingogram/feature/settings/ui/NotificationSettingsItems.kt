@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.annotation.StringRes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemColors
@@ -232,6 +233,7 @@ internal fun ResetNotificationsItem(
         onClick = onClick,
         enabled = !isResetting,
         colors = destructiveItemColors(),
+        glassTint = GlassTint.Error,
     )
 }
 

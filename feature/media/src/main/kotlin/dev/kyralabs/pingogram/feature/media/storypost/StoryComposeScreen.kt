@@ -1,6 +1,9 @@
 package dev.kyralabs.pingogram.feature.media.storypost
 
-import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +78,7 @@ internal fun StoryComposeScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.scrim,
+        containerColor = Color.Transparent,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -139,8 +142,7 @@ private fun ComposeTopBar(
                             .weight(1f)
                             .heightIn(min = MaterialTheme.sizes.pinnedIndicator)
                             .graphicsLayer { alpha = if (index == shown) 1f else TRACK_ALPHA }
-                            .clip(CircleShape)
-                            .background(colors.onMediaOverlay),
+                            .canonicalGlass(shape = CircleShape, tint = GlassTint.SelectedStrong, sampling = GlassSampling.Half),
                     )
                 }
             }
@@ -150,7 +152,7 @@ private fun ComposeTopBar(
             shapes = IconButtonDefaults.shapes(),
             colors =
                 IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.mediaOverlay,
+                    containerColor = Color.Transparent,
                     contentColor = colors.onMediaOverlay,
                 ),
             modifier = Modifier.padding(top = spacing.small),

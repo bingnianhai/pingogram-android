@@ -3,7 +3,6 @@ package dev.kyralabs.pingogram.core.ui.component
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -41,6 +39,10 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import dev.kyralabs.pingogram.core.domain.model.Birthdate
 import dev.kyralabs.pingogram.core.ui.R
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassShapes
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.bidiIsolated
@@ -151,17 +153,25 @@ private fun SuggestionHeader(suggestion: BirthdaySuggestion) {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(colors.tertiaryContainer)
+                .clip(GlassShapes.SheetTop)
+                .canonicalGlass(
+                    shape = GlassShapes.SheetTop,
+                    tint = GlassTint.TertiaryContainer,
+                    sampling = GlassSampling.Fallback,
+                )
                 .padding(horizontal = spacing.medium, vertical = spacing.large)
                 .semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(spacing.small),
     ) {
         Box(
-            modifier = Modifier.size(MaterialTheme.sizes.headlineBadge).clip(badge).background(colors.tertiary),
+            modifier = Modifier
+                .size(MaterialTheme.sizes.headlineBadge)
+                .clip(badge)
+                .canonicalGlass(shape = badge, tint = GlassTint.TertiaryContainer, sampling = GlassSampling.Fallback),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_redeem), contentDescription = null, tint = colors.onTertiary)
+            Icon(painterResource(R.drawable.ic_redeem), contentDescription = null, tint = colors.onTertiaryContainer)
         }
         Text(
             text = title,
@@ -240,8 +250,12 @@ private fun AnswerPill(accepted: Boolean) {
     Row(
         modifier =
             Modifier
-                .clip(CircleShape)
-                .background(if (accepted) colors.secondaryContainer else colors.surfaceContainerHighest)
+                .clip(GlassShapes.Pill)
+                .canonicalGlass(
+                    shape = GlassShapes.Pill,
+                    tint = if (accepted) GlassTint.SelectedStrong else GlassTint.SurfaceHighest,
+                    sampling = GlassSampling.Fallback,
+                )
                 .padding(horizontal = spacing.medium, vertical = spacing.small)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,

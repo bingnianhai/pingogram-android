@@ -53,6 +53,7 @@ import dev.kyralabs.pingogram.feature.chat.ui.ChatEvent
 import dev.kyralabs.pingogram.feature.chat.ui.checklist.ChecklistSheet
 import dev.kyralabs.pingogram.feature.chat.ui.composer.ScheduleDialog
 import dev.kyralabs.pingogram.feature.chat.ui.composer.SendButton
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassOutlinedFieldColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 import dev.kyralabs.pingogram.core.ui.R as UiR
@@ -142,6 +143,7 @@ internal fun ColumnScope.ChecklistForm(
         }
         item(key = NAME) {
             OutlinedTextField(
+                colors = chatGlassOutlinedFieldColors(),
                 state = editor.title,
                 modifier = fieldModifier,
                 label = { Text(stringResource(R.string.checklist_form_name)) },
@@ -245,6 +247,7 @@ private fun TaskField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OutlinedTextField(
+            colors = chatGlassOutlinedFieldColors(),
             state = task.text,
             modifier = Modifier.weight(1f),
             label = { Text(stringResource(R.string.checklist_form_task, number)) },

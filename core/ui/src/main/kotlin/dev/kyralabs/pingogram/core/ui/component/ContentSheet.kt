@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
-import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 
 /**
@@ -54,47 +53,28 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 fun ContentSheet(
     innerPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    // Stage 2.6: floating controls refract the scrolling content, so the sheet
-    // rises back to 0.52 for row readability; aurora stays a soft base.
-    // Stage 2.3: mostly transparent by default. Stage 2.2's 0.80 sheet
-    // still buried the aurora (owner: "还是没有变动跟之前差不多" —
-    // pale flat capsules over near-white). The aurora wallpaper
-    // (GlassBackdropBackground, the layer in-page glass samples) is now
-    // the visible background of every page, as in AiYuPlayer; the sheet
-    // only veils it enough for text contrast, so sampled layer and
-    // visible background are the same scene, as the floating bar's are.
-    color: Color = MaterialTheme.colorScheme.surface.copy(
-        // Stage 6.7: over a global wallpaper the veil is thinner in
-        // dark theme — a near-black 0.22 sheet over the (now dimmed)
-        // photo read as a grey band under the title.
-        // Stage 9.3 (owner: 有一块遮挡): over a global wallpaper no
-        // veil at all, light or dark — even 0.10-0.22 left a
-        // hard-edged occluding band where the sheet top crosses the
-        // header. Wallpaper continuous; glass rows/cards carry
-        // their own tint. The aurora-only veil stays for readability
-        // over the default gradient.
-        // R12: key off decode success, not the URI alone — a deleted
-        // or ungranted wallpaper leaves the aurora behind, and text
-        // needs its veil back.
-        alpha = when {
-            dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
-                !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed -> 0f
-            // UI-33: AMOLED pages are true black (surface), not a veil
-            // over aurora grey; a chosen wallpaper still shows through.
-            isAmoledBlack() -> 1f
-            else -> 0.52f
-        },
-    ),
+    // Stage 10.2: no decorative background layer and no veil over it.
+    // Over a global wallpaper the sheet is clear — the wallpaper is
+    // continuous and glass rows/cards carry their own tint (stage 9.3:
+    // even a thin veil left a hard-edged occluding band). Without a
+    // wallpaper bitmap on screen (none set, still decoding, or decode
+    // failed, R12) the sheet is the plain theme surface, AMOLED
+    // included. Key off the decoded bitmap itself, never the URI:
+    // uri-set-but-not-yet-decoded used to leave this sheet clear over
+    // the white surface the background layer paints meanwhile.
+    color: Color = when {
+        dev.kyralabs.pingogram.core.ui.glass.GlassSettings.hasCustomBackgroundBitmap -> Color.Transparent
+        else -> MaterialTheme.colorScheme.surface
+    },
     // Stage 6.7 (owner: 暗色模式有黑印): with a global wallpaper the
     // surround must not paint — its corner squares showed through the
     // sheet's rounded top corners as grey quarter-discs at both status
     // bar corners, and its band greyed the title area. The wallpaper
-    // itself is what shows around the sheet.
+    // itself is what shows around the sheet. Without one, the surround
+    // is the same plain surface as the sheet and the page behind it.
     surround: Color = when {
-        dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
-            !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed -> Color.Transparent
-        isAmoledBlack() -> MaterialTheme.colorScheme.surface
-        else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.30f)
+        dev.kyralabs.pingogram.core.ui.glass.GlassSettings.hasCustomBackgroundBitmap -> Color.Transparent
+        else -> MaterialTheme.colorScheme.surface
     },
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {

@@ -1759,7 +1759,6 @@
     <string name="settings_glass_message_blur">消息模糊</string>
     <string name="settings_glass_pinned_bar">置顶栏底色</string>
     <string name="settings_glass_saturation">饱和度</string>
-    <string name="settings_glass_aurora_strength">极光强度</string>
     <string name="settings_glass_global_wallpaper">全场景壁纸（对话内部除外）</string>
     <string name="settings_glass_pick_image">选图</string>
     <string name="settings_glass_clear_wallpaper">清除壁纸</string>

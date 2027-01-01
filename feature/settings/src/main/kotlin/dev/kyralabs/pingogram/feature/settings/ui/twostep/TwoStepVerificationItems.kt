@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.twostep
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ internal fun PasswordGroup(
                 shapes = shapes,
                 enabled = enabled,
                 colors = destructiveItemColors(),
+                glassTint = GlassTint.Error,
                 onClick = onTurnOff,
             )
         }
@@ -177,6 +179,7 @@ internal fun PendingResetGroup(
                     shapes = shapes,
                     enabled = enabled,
                     colors = destructiveItemColors(),
+                    glassTint = GlassTint.Error,
                     onClick = onCompleteReset,
                 )
             }

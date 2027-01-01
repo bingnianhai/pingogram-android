@@ -117,7 +117,7 @@ internal fun AlbumActionDialog(
                     TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(R.string.story_album_cancel))
                     }
-                }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                }, containerColor = Color.Transparent)
         }
 
         AlbumAction.AddStories, AlbumAction.RemoveStories -> {}

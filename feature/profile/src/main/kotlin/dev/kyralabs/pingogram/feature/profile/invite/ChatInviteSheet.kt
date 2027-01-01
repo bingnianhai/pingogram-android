@@ -51,6 +51,7 @@ import dev.kyralabs.pingogram.core.domain.model.GroupKind
 import dev.kyralabs.pingogram.core.ui.component.Avatar
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
 import dev.kyralabs.pingogram.core.ui.component.PingogramBottomSheet
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.text.errorMessage
 import dev.kyralabs.pingogram.core.ui.text.isDebuggable
 import dev.kyralabs.pingogram.core.ui.text.resolve
@@ -284,7 +285,7 @@ private fun InviteTitle(invite: InviteCard) {
             invite.isScam -> {
                 ProfileLabel(
                     stringResource(R.string.profile_badge_scam),
-                    colors.errorContainer,
+                    GlassTint.Error,
                     colors.onErrorContainer,
                 )
             }
@@ -292,7 +293,7 @@ private fun InviteTitle(invite: InviteCard) {
             invite.isFake -> {
                 ProfileLabel(
                     stringResource(R.string.profile_badge_fake),
-                    colors.errorContainer,
+                    GlassTint.Error,
                     colors.onErrorContainer,
                 )
             }

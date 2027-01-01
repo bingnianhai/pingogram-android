@@ -38,12 +38,13 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -327,7 +328,7 @@ internal fun VideoFeedScreen(
                             Icon(
                                 painter = painterResource(UiR.drawable.ic_favorite_filled),
                                 contentDescription = null,
-                                tint = Color(0xFFFE2C55),
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(96.dp),
                             )
                         }
@@ -475,7 +476,7 @@ private fun FeedTopBar(
             Icon(
                 painter = painterResource(UiR.drawable.ic_arrow_back),
                 contentDescription = stringResource(R.string.media_back),
-                tint = Color.White,
+                tint = MaterialTheme.pingogramColors.onMediaOverlay,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -491,7 +492,7 @@ private fun FeedTopBar(
         ) {
             Text(
                 text = mode.label,
-                color = Color.White,
+                color = MaterialTheme.pingogramColors.onMediaOverlay,
                 style = douyinTextStyle(14.sp, FontWeight.Bold),
             )
         }
@@ -507,7 +508,7 @@ private fun FeedTopBar(
                 Icon(
                     painter = painterResource(UiR.drawable.ic_tune),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.pingogramColors.onMediaOverlay,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -616,8 +617,8 @@ private fun FeedLoadingCapsule(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-        Text("正在找视频…", color = Color.White, style = douyinTextStyle(14.sp, FontWeight.Bold))
+        LoadingIndicator(Modifier.size(18.dp), color = MaterialTheme.pingogramColors.onMediaOverlay)
+        Text("正在找视频…", color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(14.sp, FontWeight.Bold))
     }
 }
 
@@ -632,7 +633,7 @@ private fun FeedCapsule(
             .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.TopBar, sampling = GlassSampling.Half)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(text, color = Color.White, style = douyinTextStyle(13.sp, FontWeight.Bold))
+        Text(text, color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(13.sp, FontWeight.Bold))
     }
 }
 
@@ -655,14 +656,14 @@ private fun FeedMessageCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(text, color = Color.White, style = douyinTextStyle(15.sp, FontWeight.Bold))
+        Text(text, color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(15.sp, FontWeight.Bold))
         Box(
             Modifier
                 .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                 .clickable(role = Role.Button, onClickLabel = action) { onAction() }
                 .padding(horizontal = 22.dp, vertical = 9.dp),
         ) {
-            Text(action, color = Color.White, style = douyinTextStyle(14.sp, FontWeight.Bold))
+            Text(action, color = MaterialTheme.pingogramColors.onMediaOverlay, style = douyinTextStyle(14.sp, FontWeight.Bold))
         }
     }
 }

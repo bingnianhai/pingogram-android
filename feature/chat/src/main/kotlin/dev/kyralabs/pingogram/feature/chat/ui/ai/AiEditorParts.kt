@@ -62,6 +62,7 @@ import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.text.userContent
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import java.util.Locale as JavaLocale
 import kotlinx.collections.immutable.ImmutableList
 
@@ -145,6 +146,7 @@ internal fun LanguageField(
     LaunchedEffect(shown) { field.setTextAndPlaceCursorAtEnd(shown) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         TextField(
+            colors = chatGlassFieldColors(),
             state = field,
             readOnly = true,
             lineLimits = TextFieldLineLimits.SingleLine,

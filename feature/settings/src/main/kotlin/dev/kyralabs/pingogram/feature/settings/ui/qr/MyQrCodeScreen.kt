@@ -1,9 +1,11 @@
 package dev.kyralabs.pingogram.feature.settings.ui.qr
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,7 +195,7 @@ private fun QrFrame(
                 .widthIn(max = MaterialTheme.sizes.illustrationMaxSize)
                 .fillMaxWidth(FRAME_WIDTH_FRACTION)
                 .aspectRatio(1f)
-                .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie12Sided.toShape()),
+                .canonicalGlass(shape = MaterialShapes.Cookie12Sided.toShape(), tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Half),
         contentAlignment = Alignment.Center,
     ) {
         QrCode(

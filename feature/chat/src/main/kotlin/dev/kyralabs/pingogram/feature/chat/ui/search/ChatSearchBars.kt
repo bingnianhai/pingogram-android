@@ -77,14 +77,10 @@ internal fun ChatSearchTopBar(
     val focus = remember { FocusRequester() }
     val spacing = MaterialTheme.spacing
     val hasText = query.text.isNotEmpty()
-    // Liquid glass (stage 2): the search bar is a glass sheet, its field a glass pill in it.
-    Box(
-        modifier =
-            modifier.chatGlass(
-                shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
-                tint = GlassTint.Panel,
-            ),
-    ) {
+    // Stage 10.2: one glass layer only — the field's pill, floating as
+    // the top bar's pills do. The old outer glass sheet stacked a second
+    // Panel tint and a second Half sampling under the pill.
+    Box(modifier = modifier) {
         Box(
             modifier =
                 Modifier

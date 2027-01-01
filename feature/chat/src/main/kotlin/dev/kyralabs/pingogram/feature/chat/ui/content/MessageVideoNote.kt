@@ -177,8 +177,6 @@ private fun BoxScope.VideoNoteOverlay(
         visible = playback.inPlayer,
         speed = playback.speed,
         onChange = onChangeSpeed,
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = MaterialTheme.spacing.large),
     )
 }

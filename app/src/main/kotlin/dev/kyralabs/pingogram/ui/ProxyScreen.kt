@@ -59,7 +59,6 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.GlassRowShape
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlassInteractive
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -115,8 +114,10 @@ internal fun ProxyScreen(
 
     Box(
         modifier.fillMaxSize().then(
-            // UI-33: AMOLED black pages are true black, not aurora.
-            if (isAmoledBlack()) Modifier.background(colors.surface) else Modifier.glassAuroraBackground(),
+            // UI-33: AMOLED black pages are true black.
+            // Stage 10.2: no gradient layer; the shell's wallpaper (or plain
+            // surface) is the page background. AMOLED stays true black.
+            if (isAmoledBlack()) Modifier.background(colors.surface) else Modifier,
         ),
     ) {
         LazyColumn(
@@ -519,8 +520,9 @@ private fun ConnectButton(
         else -> colors.onSurface
     }
     val subColor = when (phase) {
-        ProxyEngine.Phase.CONNECTED -> colors.onPrimary.copy(alpha = 0.85f)
-        ProxyEngine.Phase.FAILED -> colors.onErrorContainer.copy(alpha = 0.85f)
+        // No hard-coded alpha: hierarchy is the type scale, not a veil.
+        ProxyEngine.Phase.CONNECTED -> colors.onPrimary
+        ProxyEngine.Phase.FAILED -> colors.onErrorContainer
         else -> colors.onSurfaceVariant
     }
     val nodeName = connectedNodeName ?: selectedNodeName

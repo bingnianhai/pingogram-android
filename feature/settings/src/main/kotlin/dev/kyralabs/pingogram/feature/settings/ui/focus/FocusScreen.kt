@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.focus
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -176,6 +177,7 @@ private fun FocusProfileRow(
         onClick = onOpen,
         shapes = shapes,
         colors = rowColors,
+        glassTint = if (item.isOn) GlassTint.PrimaryContainerStrong else GlassTint.ChatRow,
         modifier = Modifier.cardSemantics(item.isOn) { toggle(haptics, !item.isOn, onToggle) },
         leadingContent = {
             Icon(

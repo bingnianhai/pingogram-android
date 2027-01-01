@@ -31,6 +31,7 @@ import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.OnDemand
 import dev.kyralabs.pingogram.feature.chat.ui.SuggestedPostEvent
 import dev.kyralabs.pingogram.feature.chat.ui.viewModelOrNull
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import dev.kyralabs.pingogram.core.ui.R as UiR
 
 /**
@@ -57,6 +58,7 @@ internal fun SuggestedPostAnswerDialog(
                 Text(stringResource(dialog.texts.text))
                 if (!dialog.approve) {
                     TextField(
+                        colors = chatGlassFieldColors(),
                         state = comment,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.suggested_post_comment)) },

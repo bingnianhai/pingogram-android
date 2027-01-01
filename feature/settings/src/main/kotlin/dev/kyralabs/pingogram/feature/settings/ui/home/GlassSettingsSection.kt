@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,10 +33,6 @@ import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.glass.GlassButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassChip
 import dev.kyralabs.pingogram.core.ui.glass.GlassProgressBar
-import dev.kyralabs.pingogram.core.ui.glass.LocalGlassBackdrop
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
-import dev.kyralabs.pingogram.core.ui.glass.glassBackdropSource
-import dev.kyralabs.pingogram.core.ui.glass.rememberGlassBackdrop
 import dev.kyralabs.pingogram.core.ui.glass.GlassRowShape
 import dev.kyralabs.pingogram.core.ui.glass.GlassPanel
 import dev.kyralabs.pingogram.core.ui.glass.GlassParams
@@ -66,13 +61,13 @@ internal fun GlassSettingsSection(modifier: Modifier = Modifier) {
     val spacing = MaterialTheme.spacing
     // Stage 5.6: always copy from the CURRENT params, never the
     // composition snapshot — a stale snapshot rolled sibling sliders
-    // back while dragging (背景模糊/消息模糊/极光强度串扰).
+    // back while dragging (背景模糊/消息模糊串扰).
     fun update(transform: (GlassParams) -> GlassParams) {
         GlassSettings.params = transform(GlassSettings.params)
     }
     fun save() = GlassSettings.save(context)
     // AiYuPlayer custom background: SAF OpenDocument, persistable grant,
-    // original image app-wide; restore returns to the aurora.
+    // original image app-wide; clearing returns to the plain backdrop.
     val pickBackground = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? -> if (uri != null) GlassSettings.setBackground(context, uri) }
@@ -189,14 +184,6 @@ internal fun GlassSettingsSection(modifier: Modifier = Modifier) {
                 range = 0.5f..2.5f,
                 format = { "%.2f".format(Locale.US, it) },
                 onChange = { v -> update { it.copy(saturation = v) } },
-                onFinished = ::save,
-            )
-            GlassParamSlider(
-                label = stringResource(R.string.settings_glass_aurora_strength),
-                select = { it.backgroundStrength },
-                range = 0f..1.5f,
-                format = { "%.0f%%".format(Locale.US, it * 100f) },
-                onChange = { v -> update { it.copy(backgroundStrength = v) } },
                 onFinished = ::save,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -329,8 +316,9 @@ private fun GlassParamSlider(
  * Stage 9.4 (owner: 外观那边加一个液态玻璃预览，这样调节玻璃参数
  * 可视化比较好): a live sample at the top of the glass section — a
  * glass card, pill button, chips, a slider and a progress bar over the
- * real wallpaper/aurora, recorded into its own backdrop so every
- * sample refracts the scene behind it. Every parameter slider below
+ * real global backdrop: samples use the ambient LocalGlassBackdrop and
+ * read the same global GlassSettings.params as every surface in the
+ * app, so the preview is always in sync. Every parameter slider below
  * writes [GlassSettings.params] live, and canonical glass reads it on
  * each draw, so the preview follows the finger with no extra wiring:
  * refraction, dispersion, highlight, rim, tint, sheen, blur and
@@ -338,46 +326,40 @@ private fun GlassParamSlider(
  */
 @Composable
 private fun GlassPreviewCard() {
-    val backdrop = rememberGlassBackdrop()
     var sample by remember { mutableFloatStateOf(0.6f) }
     val spacing = MaterialTheme.spacing
     Box(Modifier.fillMaxWidth().heightIn(min = 168.dp)) {
-        // The recorded scene is a sibling under the samples, never their
-        // parent: a sample inside the recording would refract itself.
-        Box(Modifier.matchParentSize().glassBackdropSource(backdrop).glassAuroraBackground())
-        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
-            Column(
-                Modifier.fillMaxWidth().padding(spacing.medium).clearAndSetSemantics {},
-                verticalArrangement = Arrangement.spacedBy(spacing.small),
-            ) {
-                GlassPanel(Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.settings_glass_preview_title),
-                        modifier = Modifier.padding(horizontal = spacing.medium, vertical = spacing.small),
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassButton(onClick = {}) {
-                        Text(stringResource(R.string.settings_glass_preview_button), maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                    }
-                    GlassChip(selected = true, onClick = {}, label = stringResource(R.string.settings_glass_preview_selected))
-                    GlassChip(selected = false, onClick = {}, label = stringResource(R.string.settings_glass_preview_unselected))
-                }
-                GlassSlider(
-                    value = sample,
-                    valueRange = 0f..1f,
-                    onValueChange = { sample = it },
-                    onValueChangeFinished = {},
-                    modifier = Modifier.fillMaxWidth(),
+        Column(
+            Modifier.fillMaxWidth().padding(spacing.medium).clearAndSetSemantics {},
+            verticalArrangement = Arrangement.spacedBy(spacing.small),
+        ) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.settings_glass_preview_title),
+                    modifier = Modifier.padding(horizontal = spacing.medium, vertical = spacing.small),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                 )
-                GlassProgressBar(progress = { sample }, buffered = { 0.85f }, showKnob = true)
             }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassButton(onClick = {}) {
+                    Text(stringResource(R.string.settings_glass_preview_button), maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                }
+                GlassChip(selected = true, onClick = {}, label = stringResource(R.string.settings_glass_preview_selected))
+                GlassChip(selected = false, onClick = {}, label = stringResource(R.string.settings_glass_preview_unselected))
+            }
+            GlassSlider(
+                value = sample,
+                valueRange = 0f..1f,
+                onValueChange = { sample = it },
+                onValueChangeFinished = {},
+                modifier = Modifier.fillMaxWidth(),
+            )
+            GlassProgressBar(progress = { sample }, buffered = { 0.85f }, showKnob = true)
         }
     }
 }

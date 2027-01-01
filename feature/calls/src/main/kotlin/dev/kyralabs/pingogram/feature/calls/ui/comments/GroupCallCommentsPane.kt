@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -279,7 +278,6 @@ private fun CommentRow(
     onEvent: (CommentEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
     val spacing = MaterialTheme.spacing
     val haptics = LocalHapticFeedback.current
     val hues = MaterialTheme.pingogramColors.senderHues
@@ -297,9 +295,9 @@ private fun CommentRow(
                     .fillMaxWidth()
                     .then(
                         if (paid) {
-                            Modifier.background(
-                                colors.tertiaryContainer,
-                                MaterialTheme.shapes.large,
+                            Modifier.canonicalGlass(
+                                shape = MaterialTheme.shapes.large,
+                                tint = GlassTint.TertiaryContainer,
                             )
                         } else {
                             Modifier
@@ -378,7 +376,7 @@ private fun CommentText(
     }
 }
 
-/** A paid comment's price: "★ 50" on `tertiary`. */
+/** A paid comment's price: "★ 50" on tertiary-container glass. */
 @Composable
 private fun StarPill(
     text: String,
@@ -387,10 +385,10 @@ private fun StarPill(
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onTertiary,
+        color = MaterialTheme.colorScheme.onTertiaryContainer,
         modifier =
             modifier
-                .background(MaterialTheme.colorScheme.tertiary, MaterialTheme.shapes.extraLarge)
+                .canonicalGlass(shape = MaterialTheme.shapes.extraLarge, tint = GlassTint.TertiaryContainer)
                 .padding(horizontal = MaterialTheme.spacing.small),
     )
 }

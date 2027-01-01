@@ -46,7 +46,6 @@ import dev.kyralabs.pingogram.R
 import dev.kyralabs.pingogram.core.ui.component.RoundBackButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassRowShape
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.ui.ProxyGlassPillButton
@@ -129,7 +128,8 @@ internal fun ProxyLogOverlay(
 
     Box(
         modifier.fillMaxSize().then(
-            if (isAmoledBlack()) Modifier.background(colors.surface) else Modifier.glassAuroraBackground(),
+            // Stage 10.2: no gradient layer; shell wallpaper/plain shows through.
+            if (isAmoledBlack()) Modifier.background(colors.surface) else Modifier,
         ),
     ) {
         Column(

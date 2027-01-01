@@ -42,7 +42,7 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialListItem as ListItem
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTopAppBar as TopAppBar
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassBackdrop
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import dev.kyralabs.pingogram.core.ui.glass.glassContentSource
 import dev.kyralabs.pingogram.core.ui.glass.rememberGlassBackdrop
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
@@ -75,7 +75,7 @@ internal fun NewChatScreen(
     val screenBackdrop = rememberGlassBackdrop()
     Scaffold(
         modifier =
-            modifier.glassAuroraBackground().containerTransform(
+            modifier.glassPageBackground().containerTransform(
                 NewChatTransformKey,
                 shape = FullBleedShape,
                 counterpartShape = MaterialTheme.shapes.large,

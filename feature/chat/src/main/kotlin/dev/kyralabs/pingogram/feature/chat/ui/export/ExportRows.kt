@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.chat.ui.export
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,8 +25,10 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import dev.kyralabs.pingogram.core.ui.component.CheckSwitch
 import dev.kyralabs.pingogram.core.ui.component.performToggle
-import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.spacing
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 
 // The export page's groups and rows: segmented list items as the settings pages', in modules this one does not
 // depend on.
@@ -94,7 +95,14 @@ internal fun ExportSegment(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(exportRowColors().containerColor, shapes.shape),
+                // Stage 10.2: the segment is one Fallback glass card; the
+                // rows inside it are transparent (nestedRowColors), so
+                // exactly one glass layer carries the group.
+                .chatGlass(
+                    shape = shapes.shape,
+                    tint = GlassTint.Card,
+                    sampling = GlassSampling.Fallback,
+                ),
         content = content,
     )
 }
@@ -152,12 +160,12 @@ internal fun ExportRadioRow(
     }
 }
 
-/** The rows' colors: the segmented list item's on `surface`, or `surfaceContainer` with AMOLED black. */
+/** The rows' colors: transparent container — the segmented alias draws the glass row (stage 10.2). */
 @Composable
 internal fun exportRowColors(contentColor: Color = Color.Unspecified): ListItemColors =
     ListItemDefaults.segmentedColors(
-        containerColor =
-            if (isAmoledBlack()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+        containerColor = Color.Transparent,
+        disabledContainerColor = Color.Transparent,
         contentColor = contentColor,
     )
 

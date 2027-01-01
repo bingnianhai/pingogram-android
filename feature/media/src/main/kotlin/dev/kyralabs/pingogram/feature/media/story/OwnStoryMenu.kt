@@ -96,7 +96,7 @@ internal fun DeleteStoryDialog(
                 enabled = !isDeleting,
                 shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.story_delete_cancel)) }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        }, containerColor = Color.Transparent)
 }
 
 @PingogramPreviews

@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.chat.ui.muted
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -31,6 +29,8 @@ import dev.kyralabs.pingogram.feature.chat.ui.ChatItem
 import dev.kyralabs.pingogram.feature.chat.ui.SenderAvatarColumn
 import dev.kyralabs.pingogram.feature.chat.ui.preview.ChatPreviewData
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 /**
  * A message collapsed for a muted word (`REQUIREMENTS.md` FR-X21, `docs/DESIGN_SYSTEM.md` §6 "Muted words"), in place
@@ -52,8 +52,8 @@ internal fun MutedMessageRow(
                 Modifier
                     .minimumInteractiveComponentSize()
                     .widthIn(max = MaterialTheme.sizes.bubbleMaxWidth)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    // Stage 10.2: the service pill's glass, as its look says.
+                    .chatGlass(shape = shape, tint = GlassTint.SurfaceHighest)
                     .clickable(
                         onClickLabel = stringResource(R.string.chat_muted_show),
                         role = Role.Button,

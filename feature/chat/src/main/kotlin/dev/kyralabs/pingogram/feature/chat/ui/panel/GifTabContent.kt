@@ -65,7 +65,6 @@ import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.domain.model.Animation
 import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.GrowingVisibility
 import dev.kyralabs.pingogram.core.ui.component.animateItem
 import dev.kyralabs.pingogram.core.ui.component.rememberItemMotion
@@ -73,7 +72,6 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialButton as Button
 import dev.kyralabs.pingogram.core.ui.glass.LocalGlassModalSurface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialIconButton as IconButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialLoadingIndicator as LoadingIndicator
-import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
@@ -90,6 +88,8 @@ import dev.kyralabs.pingogram.feature.chat.ui.content.TdlibImage
 import dev.kyralabs.pingogram.feature.chat.ui.content.asPicture
 import dev.kyralabs.pingogram.feature.chat.ui.content.fadingOutAs
 import dev.kyralabs.pingogram.feature.chat.ui.content.rememberImageAlpha
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -160,7 +160,7 @@ private fun SavedGifs(
     onEvent: (EmojiPanelEvent) -> Unit,
 ) {
     if (saved.isEmpty()) {
-        EmptyState(
+        ChatGlassEmptyState(
             scene = Illustrations.s29,
             title = stringResource(R.string.panel_gifs_empty_title),
             body = stringResource(R.string.panel_gifs_empty_body),
@@ -381,7 +381,7 @@ private fun GifsFailed(
     message: String,
     onRetry: () -> Unit,
 ) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s06,
         title = stringResource(R.string.panel_gifs_error_title),
         body = message,
@@ -410,13 +410,18 @@ private fun GifSearchField(
     DisposableEffect(Unit) { onDispose { currentOnFocus(false) } }
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.drop(1).collect { currentOnQueryChange(it) } }
     val keyboard = LocalSoftwareKeyboardController.current
-    Surface(
+    // Stage 10.2: Fallback glass pill inside the panel's own Panel
+    // glass — no second Half sampling, no flat search container colour.
+    Box(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
-        shape = SearchBarDefaults.inputFieldShape,
-        color = SearchBarDefaults.colors().containerColor,
+                .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall)
+                .chatGlass(
+                    shape = SearchBarDefaults.inputFieldShape,
+                    tint = GlassTint.Panel,
+                    sampling = GlassSampling.Fallback,
+                ),
     ) {
         SearchBarDefaults.InputField(
             textFieldState = text,

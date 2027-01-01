@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -78,7 +77,7 @@ fun GlassProgressBar(
     // bar only and never touches layout.
     var widthPx by remember { mutableFloatStateOf(0f) }
     val fillBrush = remember(fill) {
-        Brush.horizontalGradient(listOf(fill.copy(alpha = 0.85f), fill.copy(alpha = 0.95f)))
+        Brush.horizontalGradient(listOf(fill.copy(alpha = GlassCanonical.FILL_ALPHA_START), fill.copy(alpha = GlassCanonical.FILL_ALPHA_END)))
     }
     // Percent-granular semantics: recomposes at most once per percent,
     // not per playback tick (R20's bar counterpart).
@@ -99,8 +98,8 @@ fun GlassProgressBar(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .clip(RoundedCornerShape(50))
-                .canonicalGlass(shape = RoundedCornerShape(50), sampling = GlassSampling.Fallback)
+                .clip(GlassShapes.Pill)
+                .canonicalGlass(shape = GlassShapes.Pill, sampling = GlassSampling.Fallback)
                 .drawWithContent {
                     drawContent()
                     val fraction = progress().coerceIn(0f, 1f)
@@ -109,7 +108,7 @@ fun GlassProgressBar(
                     if (bufferedFraction > fraction) {
                         val bufferedWidth = size.width * bufferedFraction
                         drawRoundRect(
-                            color = fill.copy(alpha = 0.35f),
+                            color = fill.copy(alpha = GlassCanonical.BUFFERED_FILL_ALPHA),
                             size = Size(bufferedWidth, size.height),
                             cornerRadius = CornerRadius(minOf(bufferedWidth, size.height) / 2f),
                         )
@@ -166,7 +165,7 @@ fun GlassProgressRing(
 ) {
     val arc = if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color
     val track = if (trackColor == Color.Unspecified) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = GlassCanonical.INACTIVE_TRACK_ALPHA)
     } else {
         trackColor
     }

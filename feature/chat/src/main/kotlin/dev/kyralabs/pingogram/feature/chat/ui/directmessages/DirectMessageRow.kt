@@ -95,7 +95,6 @@ internal fun DirectMessageRowItem(
             colors =
                 if (menuOpen) {
                     colors.copy(
-                        containerColor = colors.selectedContainerColor,
                         contentColor = colors.selectedContentColor,
                         supportingContentColor = colors.selectedSupportingContentColor,
                         trailingContentColor = colors.selectedTrailingContentColor,
@@ -104,6 +103,8 @@ internal fun DirectMessageRowItem(
                     colors
                 },
             shapes = if (menuOpen) shapes.copy(shape = shapes.selectedShape) else shapes,
+            // Stage 10.2: menu-open state is the selected glass tint.
+            glassTint = if (menuOpen) GlassTint.SelectedStrong else GlassTint.ChatRow,
             contentPadding = insetContentPadding(insets),
             leadingContent = {
                 Avatar(

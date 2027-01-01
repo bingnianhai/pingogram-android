@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSnackbarHost as SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSurface as Surface
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextField as TextField
@@ -79,6 +78,7 @@ import dev.kyralabs.pingogram.core.ui.text.resolve
 import dev.kyralabs.pingogram.core.ui.text.userContent
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -101,44 +101,45 @@ internal fun RenameTagDialog(
 ) {
     val text = rememberTextFieldState(rename.tag.label)
     val label = text.text.toString()
+    // Stage 10.2: the BasicAlertDialog alias is the one Dialog glass
+    // layer; no second Surface card inside it.
     BasicAlertDialog(onDismissRequest = { onEvent(SavedTagEvent.DismissRename) }) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(
-                modifier = Modifier.padding(MaterialTheme.spacing.large),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+        Column(
+            modifier = Modifier.padding(MaterialTheme.spacing.large),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+        ) {
+            Text(
+                stringResource(R.string.saved_tags_rename_title),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLargeEmphasized,
+            )
+            TextField(
+                colors = chatGlassFieldColors(),
+                state = text,
+                inputTransformation = InputTransformation.maxLength(SavedMessagesTagRepository.LABEL_LENGTH_MAX),
+                label = { Text(stringResource(R.string.saved_tags_label)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = MaterialTheme.typography.bodyLarge.userContent,
+                enabled = !rename.isSaving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (rename.isSaving) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small, Alignment.End),
             ) {
-                Text(
-                    stringResource(R.string.saved_tags_rename_title),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                )
-                TextField(
-                    state = text,
-                    inputTransformation = InputTransformation.maxLength(SavedMessagesTagRepository.LABEL_LENGTH_MAX),
-                    label = { Text(stringResource(R.string.saved_tags_label)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.bodyLarge.userContent,
-                    enabled = !rename.isSaving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (rename.isSaving) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small, Alignment.End),
+                TextButton(onClick = { onEvent(SavedTagEvent.DismissRename) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.saved_tags_cancel))
+                }
+                Button(
+                    onClick = { onEvent(SavedTagEvent.SaveLabel(label)) },
+                    enabled = !rename.isSaving && label.trim() != rename.tag.label,
+                    shapes = ButtonDefaults.shapes(),
                 ) {
-                    TextButton(onClick = { onEvent(SavedTagEvent.DismissRename) }, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(R.string.saved_tags_cancel))
-                    }
-                    Button(
-                        onClick = { onEvent(SavedTagEvent.SaveLabel(label)) },
-                        enabled = !rename.isSaving && label.trim() != rename.tag.label,
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text(
-                            stringResource(R.string.saved_tags_save),
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                        )
-                    }
+                    Text(
+                        stringResource(R.string.saved_tags_save),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                    )
                 }
             }
         }

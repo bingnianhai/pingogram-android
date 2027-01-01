@@ -16,7 +16,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialToggleButton as ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -59,7 +58,6 @@ internal fun InteractionsTabRow(
     modifier: Modifier = Modifier,
     margin: Dp = MaterialTheme.spacing.large,
 ) {
-    val colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
     val resources = LocalResources.current
     val scroll = rememberTabScroll(tabs.size, selectedIndex = tabs.indexOfFirst { it.tab == selected }, margin)
     ButtonGroup(
@@ -92,7 +90,6 @@ internal fun InteractionsTabRow(
                                     contentDescription = item.spoken(resources)
                                 },
                         shapes = connectedShapes(index, tabs.lastIndex),
-                        colors = colors,
                         interactionSource = interactionSource,
                     ) {
                         val color = if (isSelected) colors.checkedContentColor else colors.contentColor

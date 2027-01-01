@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.media.storyalbum
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +62,6 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.media.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 
 /**
  * Picking stories for one of the user's albums (owner decision 2026-11-20, `docs/DESIGN_SYSTEM.md` §6 "Story
@@ -79,9 +80,9 @@ internal fun StoryAlbumPickerScreen(
 ) {
     val content = state as? StoryAlbumPickerUiState.Content
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // Stage 10.2: no painted backdrop layer; the page is transparent over the
+        // global wallpaper/plain backdrop and glass refracts that scene.
+        modifier = modifier,
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
         // keeps the color it had on that container.
         containerColor = Color.Transparent,
@@ -242,7 +243,7 @@ private fun PickableStory(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(MaterialTheme.spacing.small)
-                    .background(if (isPicked) colors.onPrimary else overlay.mediaOverlay, CircleShape),
+                    .canonicalGlass(shape = CircleShape, tint = if (isPicked) GlassTint.Primary else GlassTint.TopBar, sampling = GlassSampling.Half),
         )
         Text(
             text = story.date,
@@ -253,8 +254,7 @@ private fun PickableStory(
                 Modifier
                     .align(Alignment.BottomStart)
                     .padding(MaterialTheme.spacing.small)
-                    .clip(CircleShape)
-                    .background(overlay.mediaOverlay)
+                    .canonicalGlass(shape = CircleShape, tint = GlassTint.TopBar, sampling = GlassSampling.Half)
                     .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
         )
     }

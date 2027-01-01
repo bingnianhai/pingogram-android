@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.settings.ui.focus
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -108,7 +110,7 @@ private fun OnNowPill() {
         modifier =
             Modifier
                 .clearAndSetSemantics {}
-                .background(colors.onPrimaryContainer, CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.Primary, sampling = GlassSampling.Half)
                 .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.extraSmall),
     )
 }

@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.passcode
 
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 // The rows of the Passcode lock page (PasscodeLockScreen).
 
 import android.os.Build
@@ -84,6 +85,7 @@ private fun PasscodeGroup(
                 shapes = shapes,
                 onClick = { onEvent(PasscodeLockEvent.TurnOff) },
                 colors = destructiveItemColors(),
+                glassTint = GlassTint.Error,
             )
         }
     }

@@ -1,8 +1,10 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,7 +132,7 @@ private fun ThemeModeCard(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { alpha = ring.value }
-                    .border(MaterialTheme.sizes.avatarRing, colors.primary, shape),
+                    .canonicalGlass(shape = shape, tint = GlassTint.Selected, sampling = GlassSampling.Half),
             )
             ThemeModeSample(mode, light, dark, selected)
         }

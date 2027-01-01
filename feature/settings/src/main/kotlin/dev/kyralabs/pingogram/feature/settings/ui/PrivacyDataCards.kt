@@ -1,5 +1,8 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -124,8 +127,8 @@ private fun CheckupCard(
                     shapes = ButtonDefaults.shapes(),
                     colors =
                         ButtonDefaults.buttonColors(
-                            containerColor = colors.onPrimaryContainer,
-                            contentColor = colors.primaryContainer,
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
                         ),
                 ) { Text(stringResource(R.string.settings_privacy_checkup_review)) }
                 TextButton(
@@ -217,7 +220,7 @@ private fun CheckupTags(open: List<PrivacySetting>) {
                 text = stringResource(setting.titleRes()),
                 modifier =
                     Modifier
-                        .background(colors.onPrimaryContainer.copy(alpha = TAG_ALPHA), CircleShape)
+                        .canonicalGlass(shape = CircleShape, tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Half)
                         .padding(horizontal = spacing.medium, vertical = spacing.extraSmall),
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -273,7 +276,6 @@ private class StoragePart(
 )
 
 /** How much of a tag's text color fills its pill. */
-private const val TAG_ALPHA = 0.12f
 
 /** The least a part of the bar shows, as a share of the total: one fiftieth, so a small part stays visible. */
 private const val MIN_PART_SHARE = 50L

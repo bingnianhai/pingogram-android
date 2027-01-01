@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -183,22 +185,21 @@ internal fun PickerAvatarRow(
 
 /** The look of a picker row: `large` in `secondaryContainer` while [selected]. */
 @Composable
-internal fun pickerRowLook(selected: Boolean): Pair<Shape, Color> =
+internal fun pickerRowLook(selected: Boolean): Pair<Shape, GlassTint> =
     if (selected) {
-        MaterialTheme.shapes.large to MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.shapes.large to GlassTint.SelectedStrong
     } else {
-        MaterialTheme.shapes.extraSmall to Color.Transparent
+        MaterialTheme.shapes.extraSmall to GlassTint.Transparent
     }
 
 /** A row inset by [inset] from the sheet's sides, in [look], that toggles as a checkbox. */
 internal fun Modifier.pickerRow(
     inset: Dp,
-    look: Pair<Shape, Color>,
+    look: Pair<Shape, GlassTint>,
     checked: Boolean,
     onToggle: () -> Unit,
 ): Modifier =
     fillMaxWidth()
         .padding(horizontal = inset)
-        .clip(look.first)
-        .background(look.second)
+        .canonicalGlass(shape = look.first, tint = look.second, sampling = GlassSampling.Half)
         .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })

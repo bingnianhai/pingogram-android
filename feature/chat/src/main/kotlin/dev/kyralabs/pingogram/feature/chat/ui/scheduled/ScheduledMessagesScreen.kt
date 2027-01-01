@@ -39,7 +39,6 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import dev.kyralabs.pingogram.core.domain.model.SendOptions
 import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.rememberScrollingListState
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
@@ -74,8 +73,9 @@ import dev.kyralabs.pingogram.feature.chat.ui.rememberBubbleResources
 import dev.kyralabs.pingogram.feature.chat.ui.rememberMessageJumpState
 import dev.kyralabs.pingogram.feature.chat.ui.rememberMessageLiftState
 import dev.kyralabs.pingogram.feature.chat.ui.topSpacing
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 
 /**
  * The scheduled messages of a chat (`REQUIREMENTS.md` FR-C5, `docs/DESIGN_SYSTEM.md` §6 "Scheduled messages"), pushed
@@ -124,7 +124,7 @@ internal fun ScheduledMessagesScreen(
             remember(canCopy) { MessageShortcuts(canCopy = canCopy) },
             lift = lift,
         )
-    Box(modifier.glassAuroraBackground()) {
+    Box(modifier.chatPageBackground()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the
@@ -290,7 +290,7 @@ private fun ChatEvent.toScheduledEvent(): ScheduledEvent? =
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ScheduledEmpty(modifier: Modifier = Modifier) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s17,
         title = stringResource(R.string.scheduled_empty_title),
         body = stringResource(R.string.scheduled_empty_body),
@@ -305,7 +305,7 @@ private fun ScheduledError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s06,
         title = stringResource(R.string.scheduled_error_title),
         body = errorText(content.error),

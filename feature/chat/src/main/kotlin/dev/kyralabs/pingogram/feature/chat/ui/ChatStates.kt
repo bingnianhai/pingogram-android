@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.common.result.DomainError
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.text.errorText
 import dev.kyralabs.pingogram.core.ui.theme.spacing
@@ -111,7 +110,7 @@ internal fun EmptyChatBody(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ChatEmpty(modifier: Modifier = Modifier) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s02,
         title = stringResource(R.string.chat_empty_title),
         body = stringResource(R.string.chat_empty_body),
@@ -126,7 +125,7 @@ internal fun ChatError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s06,
         title = stringResource(R.string.chat_error_title),
         body = errorText(content.error),
@@ -142,7 +141,7 @@ internal fun ChatError(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ChatNotFound(modifier: Modifier = Modifier) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s03,
         title = stringResource(R.string.chat_not_found_title),
         body = stringResource(R.string.chat_not_found_body),

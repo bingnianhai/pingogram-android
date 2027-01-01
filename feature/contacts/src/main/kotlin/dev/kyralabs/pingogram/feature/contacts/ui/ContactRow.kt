@@ -103,7 +103,7 @@ internal fun ContactRow(
             // screenshot: rows read as oversized grey capsules).
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             // Stage 4.4: same liquid glass as the chat list's rows —
-            // Half-tier true refraction of the aurora backdrop
+            // Half-tier true refraction of the page backdrop
             // (LocalGlassBackdrop here is the background recording).
             glassTint = if (menuOpen) GlassTint.Selected else GlassTint.ChatRow,
             glassSampling = GlassSampling.Half,

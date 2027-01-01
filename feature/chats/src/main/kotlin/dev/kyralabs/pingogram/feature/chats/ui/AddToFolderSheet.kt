@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.chats.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -29,6 +27,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.component.PingogramBottomSheet
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialCheckbox
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.userContent
@@ -116,11 +117,15 @@ private fun FolderChoiceRow(
                 .fillMaxWidth()
                 .padding(horizontal = MaterialTheme.spacing.small)
                 .clip(shape)
-                .background(
+                .then(
                     if (folder.checked) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                        Modifier.canonicalGlass(
+                            shape = shape,
+                            tint = GlassTint.Selected,
+                            sampling = GlassSampling.Fallback,
+                        )
                     } else {
-                        Color.Transparent
+                        Modifier
                     },
                 ).toggleable(
                     value = folder.checked,

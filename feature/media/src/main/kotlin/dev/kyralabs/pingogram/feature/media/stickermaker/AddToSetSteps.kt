@@ -1,6 +1,9 @@
 package dev.kyralabs.pingogram.feature.media.stickermaker
 
-import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,7 +113,7 @@ private fun StickerPreview(path: String) {
             Modifier
                 .size(MaterialTheme.sizes.avatarLarge)
                 .clip(MaterialTheme.shapes.largeIncreased)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .canonicalGlass(shape = MaterialTheme.shapes.largeIncreased, tint = GlassTint.Panel, sampling = GlassSampling.Half),
     )
 }
 
@@ -250,7 +253,7 @@ private fun SetRow(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
         modifier = Modifier.semantics { role = Role.RadioButton },
-        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
         leadingContent = leading,
         supportingContent = { Text(supporting) },
         trailingContent = { RadioButton(selected = selected, onClick = null) },
@@ -269,7 +272,7 @@ private fun NewSetIcon() {
     Box(
         Modifier
             .size(MaterialTheme.sizes.avatarSmall)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+            .canonicalGlass(shape = CircleShape, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half),
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(UiR.drawable.ic_add), contentDescription = null) }
 }
@@ -384,7 +387,7 @@ internal fun DoneStep(
         Box(
             Modifier
                 .size(MaterialTheme.sizes.headlineBadge)
-                .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Sunny.toShape()),
+                .canonicalGlass(shape = MaterialShapes.Sunny.toShape(), tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Half),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

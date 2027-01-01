@@ -203,6 +203,7 @@ internal fun SettingsRow(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     colors: ListItemColors = settingsRowColors(),
+    glassTint: GlassTint = GlassTint.ChatRow,
     iconTone: SettingsIconTone? = null,
     selected: Boolean? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -235,6 +236,7 @@ internal fun SettingsRow(
             trailingContent = trailingContent,
             supportingContent = supportingContent,
             colors = colors,
+            glassTint = glassTint,
         ) {
             Text(title)
         }
@@ -247,6 +249,7 @@ internal fun SettingsRow(
             trailingContent = trailingContent,
             supportingContent = supportingContent,
             colors = colors,
+            glassTint = glassTint,
         ) {
             Text(title)
         }

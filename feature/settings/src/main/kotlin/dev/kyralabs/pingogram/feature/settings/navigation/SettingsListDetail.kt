@@ -1,12 +1,9 @@
 package dev.kyralabs.pingogram.feature.settings.navigation
 
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.core.ui.theme.pageEnter
 import dev.kyralabs.pingogram.core.ui.theme.pageExit
 import dev.kyralabs.pingogram.core.ui.theme.pagePopEnter
 import dev.kyralabs.pingogram.core.ui.theme.pagePopExit
-import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopEnter
-import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopExit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -156,7 +153,7 @@ internal fun SettingsListDetail(
             }
         },
         // The window's color between the panes; one pane covers it all, and paints what shows itself.
-        modifier = if (twoPanes) modifier.glassAuroraBackground() else modifier,
+        modifier = modifier,
         defaultBackBehavior = BACK_BEHAVIOR,
         paneExpansionDragHandle = { state -> PaneDragHandle(state) },
         paneExpansionState = paneExpansionState,
@@ -284,8 +281,8 @@ private fun SettingsPagePane(
             exitTransition = { pageExit() },
             popEnterTransition = { pagePopEnter() },
             popExitTransition = { pagePopExit() },
-            predictivePopEnterTransition = { pagePredictivePopEnter() },
-            predictivePopExitTransition = { pagePredictivePopExit() },
+            predictivePopEnterTransition = { pagePopEnter() },
+            predictivePopExitTransition = { pagePopExit() },
         ) {
             settingsPages(
                 onOpen = { route -> navController.navigate(route) { launchSingleTop = true } },

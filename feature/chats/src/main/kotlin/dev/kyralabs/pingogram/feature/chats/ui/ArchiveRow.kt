@@ -6,12 +6,12 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialBadge as Badge
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +53,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import dev.kyralabs.pingogram.core.domain.model.ArchiveRowStyle
 import dev.kyralabs.pingogram.core.ui.component.Avatar
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.text.spokenList
@@ -186,7 +189,8 @@ private fun ArchiveIcon() {
         val tileModifier =
             Modifier
                 .size(MaterialTheme.sizes.avatarSmall)
-                .background(colors.surfaceContainerHighest, MaterialTheme.shapes.medium)
+                .clip(MaterialTheme.shapes.medium)
+                .canonicalGlass(shape = MaterialTheme.shapes.medium, tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half)
         Box(tileModifier, contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(UiR.drawable.ic_archive),

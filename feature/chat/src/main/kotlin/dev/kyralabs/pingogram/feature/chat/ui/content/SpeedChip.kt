@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialSuggestionChip as SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -37,8 +35,9 @@ import java.text.NumberFormat
 
 /**
  * The speed of the voice or round video message in the player (`REQUIREMENTS.md` FR-X4, `docs/DESIGN_SYSTEM.md` §6
- * "Playback speed"): "1.5×" in `labelLarge` with tabular figures on a tonal [SuggestionChip] in [containerColor] and
- * [contentColor], growing in and out with [visible] on the fast spatial spring. It keeps the chip's own height in the
+ * "Playback speed"): "1.5×" in `labelLarge` with tabular figures on a glass [SuggestionChip] (Stage 10.2: the
+ * chip alias owns its tint; no container color is passed in), growing in and out with [visible] on the fast
+ * spatial spring. It keeps the chip's own height in the
  * layout, its 48 dp target reaching past it (the platform's minimum touch target, `touchTarget`), so the bubble grows
  * only by the chip. A tap ([onChange]) goes to the next speed. Screen readers hear "Playback speed, 1.5 times",
  * "Change speed".
@@ -48,8 +47,6 @@ internal fun SpeedChip(
     visible: Boolean,
     speed: PlaybackSpeed,
     onChange: () -> Unit,
-    containerColor: Color,
-    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val motion = MaterialTheme.motionScheme
@@ -95,11 +92,6 @@ internal fun SpeedChip(
                         Modifier
                             .clearAndSetSemantics {}
                             .focusProperties { canFocus = false },
-                    colors =
-                        SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = containerColor,
-                            labelColor = contentColor,
-                        ),
                     border = null,
                     interactionSource = interactions,
                 )
@@ -124,8 +116,6 @@ private fun SpeedChipPreview() {
             visible = true,
             speed = PlaybackSpeed.Faster,
             onChange = {},
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
 }

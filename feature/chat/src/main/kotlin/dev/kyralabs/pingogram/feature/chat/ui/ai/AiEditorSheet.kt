@@ -1,6 +1,5 @@
 package dev.kyralabs.pingogram.feature.chat.ui.ai
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,14 +28,12 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialTextButton as TextButton
 import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialToggleButton as ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -56,6 +53,9 @@ import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.core.ui.R as UiR
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 
 /**
  * The AI editor's sheet (`docs/DESIGN_SYSTEM.md` §6 "AI text editor"): a [PingogramBottomSheet] that opens expanded and
@@ -141,8 +141,7 @@ internal fun AiBadge() {
     Box(
         Modifier
             .size(MaterialTheme.sizes.headlineBadge)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .chatGlass(shape = shape, tint = GlassTint.PrimaryContainer, sampling = GlassSampling.Fallback),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -215,10 +214,6 @@ private fun ModeButtons(
     onSelect: (AiMode) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val colors =
-        ToggleButtonDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -240,7 +235,6 @@ private fun ModeButtons(
                         AiMode.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                colors = colors,
             ) {
                 val typography = MaterialTheme.typography
                 Text(

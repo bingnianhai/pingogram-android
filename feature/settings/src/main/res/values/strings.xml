@@ -2080,7 +2080,6 @@
     <string name="settings_glass_message_blur">Message blur</string>
     <string name="settings_glass_pinned_bar">Pinned bar tint</string>
     <string name="settings_glass_saturation">Saturation</string>
-    <string name="settings_glass_aurora_strength">Aurora strength</string>
     <string name="settings_glass_global_wallpaper">Global wallpaper (except inside chats)</string>
     <string name="settings_glass_pick_image">Pick image</string>
     <string name="settings_glass_clear_wallpaper">Clear wallpaper</string>

@@ -57,7 +57,6 @@ import dev.kyralabs.pingogram.core.ui.component.withTop
 import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 import dev.kyralabs.pingogram.feature.settings.R
 
 // The frame every settings screen shares (docs/DESIGN_SYSTEM.md §6, "Settings rows"): a transparent medium flexible
@@ -74,25 +73,10 @@ import dev.kyralabs.pingogram.feature.settings.R
 @Composable
 @ReadOnlyComposable
 internal fun settingsPageColor(): Color =
-    // Stage 2.3: translucent so the aurora wallpaper shows through
-    // Settings/Appearance too (AMOLED black stays opaque by choice).
-    if (isAmoledBlack()) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            // Stage 4.8: with a global wallpaper set, thin the veil so
-            // the wallpaper (and the glass refracting it) actually shows.
-            // R12: a wallpaper that failed to decode is not showing, so
-            // the veil goes back to the no-wallpaper thickness.
-            alpha = if (dev.kyralabs.pingogram.core.ui.glass.GlassSettings.backgroundUri != null &&
-                !dev.kyralabs.pingogram.core.ui.glass.GlassSettings.customBackgroundFailed
-            ) {
-                0.18f
-            } else {
-                0.52f
-            },
-        )
-    }
+    // Stage 10.2: no painted backdrop and no alpha veil bypassing GlassSettings;
+    // the page is transparent over the global backdrop, rows/panels are
+    // canonicalGlass. AMOLED black stays opaque by choice.
+    if (isAmoledBlack()) MaterialTheme.colorScheme.surface else Color.Transparent
 
 /**
  * A settings page pushed above the Settings tab, or shown beside Settings home on expanded windows: a medium flexible
@@ -134,9 +118,7 @@ internal fun SettingsPageFrame(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val backButton = LocalSettingsBackButton.current
     Scaffold(
-        // Stage 4.0: page root paints its own aurora (opaque), background
-        // and foreground slide as one layer; the page color veils it.
-        modifier = modifier.glassAuroraBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's color, which the transparent top bar shares.
         containerColor = settingsPageColor(),
         topBar = {
@@ -290,7 +272,7 @@ internal fun SettingsContent(
     // included) in its first frame, which ate the push transition's
     // first frames — tap, stall, then the page slides (Back is
     // smooth: the page below is already composed). The scaffold,
-    // top bar and aurora slide in first; the body composes one
+    // top bar and backdrop slide in first; the body composes one
     // frame later, while the page is already moving.
     var bodyReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {

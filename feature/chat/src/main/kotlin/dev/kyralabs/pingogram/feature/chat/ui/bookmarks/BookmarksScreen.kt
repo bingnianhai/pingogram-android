@@ -64,7 +64,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.illustration.Illustrations
 import dev.kyralabs.pingogram.core.ui.text.errorMessage
 import dev.kyralabs.pingogram.core.ui.text.isDebuggable
@@ -75,11 +74,12 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.BookmarkEvent
 import dev.kyralabs.pingogram.feature.chat.ui.search.ChatSearchTopBar
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 
 /**
  * The Bookmarks page: hoists [BookmarksViewModel], opens a bookmark's message with [onOpenMessage] and offers "Undo"
@@ -180,9 +180,9 @@ internal fun BookmarksScreen(
     var focusSearch by remember { mutableStateOf(false) }
     BackHandler(enabled = isSearching) { onEvent(BookmarksEvent.CloseSearch) }
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // Stage 10.2: plain-surface root (clear over a global wallpaper),
+        // opaque so the whole page slides as one layer.
+        modifier = modifier.chatPageBackground(),
         // The sheet paints the top bar's container around itself (ContentSheet), so nothing lies under it; the content
         // keeps the color it had on that container.
         containerColor = Color.Transparent,
@@ -210,7 +210,8 @@ internal fun BookmarksScreen(
                     },
                     colors =
                         TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            containerColor = Color.Transparent,
+                            scrolledContainerColor = Color.Transparent,
                         ),
                 )
             }
@@ -374,7 +375,7 @@ private fun EditTagsButton(onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BookmarksEmpty() {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s15,
         title = stringResource(R.string.bookmarks_empty_title),
         body = stringResource(R.string.bookmarks_empty_body),

@@ -77,12 +77,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -90,11 +88,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -127,8 +123,10 @@ import dev.kyralabs.pingogram.core.ui.image.gaussianBlur
 import dev.kyralabs.pingogram.core.ui.theme.PingogramColors
 import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -254,11 +252,9 @@ data class GlassParams(
     // "Q弹强度" 0..1 (stage 2): drives every GlassSprings damping ratio;
     // the default is the natural档 (see GlassSprings.NATURAL_BOUNCE).
     val bounce: Float = GlassSprings.NATURAL_BOUNCE,
-    // "背景强度" 0..1.5 (stage 2.3): strength of the visible aurora
-    // wallpaper layer in-page glass refracts (GlassBackdropBackground).
-    // Default is clearly visible; 0 turns it back to a plain surface.
-    val backgroundStrength: Float = 0.30f,
-    // Custom-background blur (AiYuPlayer bg_blur), default 0 = original image.
+    // Wallpaper blur (AiYuPlayer bg_blur), default 0 = original image.
+    // Stage 10.2: no decorative background layer, no strength parameter —
+    // without a wallpaper the page background is the plain theme surface.
     val backgroundBlur: Float = 0f,
     // "消息模糊" 0..24dp (stage 5.6 cap; was 40) (stage 4.6, owner: 消息上的模糊要可以调节):
     // blur radius applied to the wallpaper sampled behind message
@@ -296,22 +292,56 @@ object GlassSettings {
         }
 
     val bounce: Float by derivedStateOf { paramsState.bounce }
-    val backgroundStrength: Float by derivedStateOf { paramsState.backgroundStrength }
     val backgroundBlur: Float by derivedStateOf { paramsState.backgroundBlur }
     val tintScale: Float by derivedStateOf { paramsState.tintScale }
     val pinnedBarOpacity: Float by derivedStateOf { paramsState.pinnedBarOpacity }
 
     /**
-     * True when [backgroundUri] is set but its decode failed (deleted
-     * photo, revoked grant, corrupt file). Page veils key off this, not
-     * the URI alone, so a dead wallpaper does not leave text bare over
-     * the aurora (R12). Cleared on the next successful decode.
+     * The global wallpaper as ONE snapshot state (stage 10.2, owner:
+     * 设置过全场景壁纸也会突然变白; 外观页壁纸已设不显示, 拉壁纸模糊
+     * 条才透): uri, decoded bitmap and the failed flag used to be
+     * three separate states written at three different times — the
+     * uri and a cleared failed flag at pick/load time, the bitmap
+     * into a cache from an IO thread, the failed flag after it,
+     * outside the decode lock. Readers keyed their transparency off
+     * uri+failed while the background layer keyed off the bitmap, so
+     * every in-between moment painted a white surface under
+     * transparent sheets, and a late failed-flag write from an older
+     * decode could land over a newer success and stick (the cache
+     * hit then never cleared it): solid white sheets over a good
+     * wallpaper until re-pick or restart. Now the triple moves
+     * atomically, decode results land on the main thread, and page
+     * transparency keys off [hasCustomBackgroundBitmap] — the bitmap
+     * that is actually being drawn — never off the uri alone.
+     * While a newly picked wallpaper decodes, [bitmap] keeps the
+     * previous wallpaper (no white interim); only a failed decode
+     * drops it, to the plain theme surface with [failed] set so
+     * Settings can say so (explicit degradation, R12).
      */
-    var customBackgroundFailed by mutableStateOf(false)
-        internal set
+    internal var customBackgroundState by mutableStateOf(
+        CustomBackgroundState(uri = null, bitmap = null, bitmapUri = null, failed = false),
+    )
 
-    /** Custom background image (AiYuPlayer background_uri), null = aurora. */
-    var backgroundUri by mutableStateOf<Uri?>(null)
+    /** Custom background image (AiYuPlayer background_uri), null = plain theme surface. */
+    val backgroundUri: Uri? get() = customBackgroundState.uri
+
+    /**
+     * True when [backgroundUri] is set but its decode failed (deleted
+     * photo, revoked grant, corrupt file). Cleared on the next
+     * successful decode; Settings shows the failure from this.
+     */
+    val customBackgroundFailed: Boolean get() = customBackgroundState.failed
+
+    /**
+     * True when a decoded global wallpaper bitmap is on screen right
+     * now. This — not the uri, not the failed flag — is what page
+     * sheets and solid-page decisions key off, so a wallpaper that
+     * is still decoding (cold start, just picked) keeps pages on the
+     * readable plain surface instead of transparent-over-white, and
+     * the frame the bitmap lands every page turns clear over it by
+     * itself, at any 壁纸模糊 value including 0.
+     */
+    val hasCustomBackgroundBitmap: Boolean get() = customBackgroundState.bitmap != null
 
     /**
      * Stage 5.7: local conversation wallpapers picked from the album,
@@ -353,12 +383,45 @@ object GlassSettings {
                 context.contentResolver.takePersistableUriPermission(
                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
+            }.onFailure {
+                // Without the persistable grant the decode below can
+                // still succeed on the temporary grant and then fail
+                // after the next process restart — the wallpaper
+                // "suddenly" turning white. Say so in the log; the
+                // failed flag + Settings notice cover the user side.
+                Log.w("BGlass", "wallpaper persistable grant failed", it)
             }
         }
-        backgroundUri = uri
-        customBackgroundFailed = false
+        val previous = customBackgroundState
+        customBackgroundState = when {
+            uri == null -> CustomBackgroundState(uri = null, bitmap = null, bitmapUri = null, failed = false)
+            // Re-picking the wallpaper already on screen (or retrying
+            // the one that failed): keep the current bitmap/failed
+            // exactly as they are until the decode lands.
+            uri == previous.uri -> previous
+            // A new wallpaper: keep showing the previous bitmap while
+            // it decodes instead of flashing the white surface; the
+            // decode result swaps or degrades atomically.
+            else -> CustomBackgroundState(
+                uri = uri,
+                bitmap = previous.bitmap,
+                bitmapUri = previous.bitmapUri,
+                failed = false,
+            )
+        }
+        // commit, not apply: apply's async disk write could be lost
+        // if the process is killed right after picking, and the next
+        // cold start would read no uri at all — wallpaper gone white
+        // with nothing in Settings to explain it. One small key at
+        // pick time only.
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString("background_uri", uri?.toString()).apply()
+            .putString("background_uri", uri?.toString()).commit()
+        // Stage 10.2 (owner, fresh install: 主页白色遮挡, 拉一下壁纸
+        // 模糊条才透): start the decode at pick time, not when some
+        // page next composes a background — by the time the user
+        // leaves Settings for the home page the bitmap is cached and
+        // its first frame already shows the wallpaper.
+        requestCustomBackgroundDecode(context, uri, force = true)
     }
 
     /**
@@ -379,7 +442,7 @@ object GlassSettings {
                 .putFloat("gp_tint_scale", d.tintScale)
                 .putFloat("gp_sheen", d.sheen)
                 .putFloat("gp_saturation", d.saturation)
-                .putFloat("gp_background_strength", d.backgroundStrength)
+                .remove("gp_background_strength") // stage 10.2: dead key, removed on load/save
                 .putInt("gp_defaults_v", 26)
                 .apply()
         }
@@ -393,17 +456,36 @@ object GlassSettings {
             blur = prefs.getFloat("gp_blur", d.blur).coerceIn(0f, 12f),
             saturation = prefs.getFloat("gp_saturation", d.saturation),
             bounce = prefs.getFloat("gp_bounce", d.bounce),
-            backgroundStrength = prefs.getFloat("gp_background_strength", d.backgroundStrength),
             backgroundBlur = prefs.getFloat("bg_blur", d.backgroundBlur).coerceIn(0f, 20f),
             messageBlur = prefs.getFloat("gp_message_blur", d.messageBlur).coerceIn(0f, 24f),
             pinnedBarOpacity = prefs.getFloat("gp_pinned_opacity", d.pinnedBarOpacity).coerceIn(0f, 0.85f),
             rimIntensity = prefs.getFloat("gp_rim_intensity", d.rimIntensity).coerceIn(0f, 2f),
         )
-        backgroundUri = prefs.getString("background_uri", null)?.let { Uri.parse(it) }
+        val savedUri = prefs.getString("background_uri", null)?.let { Uri.parse(it) }
+        // load() runs on every activity create (dark/light switch,
+        // language, account restart…), not only cold start: when the
+        // saved uri is the one already decoded, leave the state —
+        // bitmap included — exactly as it is, so a recreate can
+        // never blank a wallpaper that is on screen. Only a uri the
+        // state does not already hold replaces it (cold start, or a
+        // pick made while this process was dead).
+        if (savedUri != customBackgroundState.uri) {
+            customBackgroundState =
+                CustomBackgroundState(uri = savedUri, bitmap = null, bitmapUri = null, failed = false)
+        }
         chatWallpaperUris = prefs.all.entries.mapNotNull { (key, value) ->
             val id = key.removePrefix("chat_wallpaper_").toLongOrNull()
             if (key.startsWith("chat_wallpaper_") && id != null && value is String) id to value else null
         }.toMap()
+        // Stage 10.2: decode the saved wallpaper from here (activity
+        // create, before the first frame) so the home page's first
+        // frame is the wallpaper at the saved/default blur, not a
+        // white surface that only a slider pull or incidental
+        // recomposition replaces. A no-op when the bitmap is already
+        // cached; force retries a previously failed decode once per
+        // activity create (a transient provider failure at cold
+        // start heals on the next entry instead of sticking white).
+        requestCustomBackgroundDecode(context, savedUri, force = true)
     }
 
     /** Persists [params]; call after the settings sliders change it. */
@@ -419,7 +501,7 @@ object GlassSettings {
             .putFloat("gp_blur", gp.blur)
             .putFloat("gp_saturation", gp.saturation)
             .putFloat("gp_bounce", gp.bounce)
-            .putFloat("gp_background_strength", gp.backgroundStrength)
+            .remove("gp_background_strength") // stage 10.2: dead key, removed on load/save
             .putFloat("bg_blur", gp.backgroundBlur)
             .putFloat("gp_message_blur", gp.messageBlur)
             .putFloat("gp_pinned_opacity", gp.pinnedBarOpacity)
@@ -454,13 +536,39 @@ object GlassSettings {
  * rounded rectangle — no segmented square/round mix. 20dp is the theme's
  * `shapes.largeIncreased` value (Shape.kt); it stays a plain val because
  * callers name it outside composition, so keep the two in step by hand. */
-val GlassRowShape: Shape = RoundedCornerShape(20.dp)
+/**
+ * The one corner-radius token set for glass containers (stage 10.2).
+ * Callers name a token (or a MaterialTheme.shapes role, which is the
+ * same scale in Shape.kt); no component hard-codes its own radius.
+ * [Row] is shapes.largeIncreased (20dp), [Dialog]/[SheetTop] are
+ * shapes.extraLarge (28dp), [Tooltip] is shapes.large (16dp).
+ */
+object GlassShapes {
+    val Pill: Shape = RoundedCornerShape(50)
+    val Row: Shape = RoundedCornerShape(20.dp)
+    val Dialog: Shape = RoundedCornerShape(28.dp)
+    val SheetTop: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val Tooltip: Shape = RoundedCornerShape(16.dp)
+    val Checkbox: Shape = RoundedCornerShape(7.dp)
+}
+
+val GlassRowShape: Shape = GlassShapes.Row
 
 object GlassCanonical {
     const val SURFACE_TINT_ALPHA = 0.05f
     const val SELECTED_TINT_ALPHA = 0.32f
     const val PRIMARY_TINT_ALPHA = 0.5f
     const val REFRACTION_SCALE = 1f
+    /** Progress/slider fill gradient alphas (the one fill recipe). */
+    const val FILL_ALPHA_START = 0.85f
+    const val FILL_ALPHA_END = 0.95f
+    const val BUFFERED_FILL_ALPHA = 0.35f
+    const val INACTIVE_TRACK_ALPHA = 0.45f
+    /** Sheet drag-handle alpha on onSurfaceVariant. */
+    const val DRAG_HANDLE_ALPHA = 0.4f
+    /** Scrolled top-bar container alpha (Material colour slot only;
+     * the glass body itself is GlassTint.TopBar). */
+    const val SCROLLED_TOP_BAR_ALPHA = 0.52f
 
     fun surfaceTint(colors: ColorScheme): Color =
         colors.surfaceContainerHigh.copy(alpha = SURFACE_TINT_ALPHA)
@@ -483,7 +591,7 @@ object GlassCanonical {
  * selected chip, top bars, composer pill, FABs, in-window floating
  * toolbars/pills and selected chips — and, since stage 4.3, the
  * chat-list rows (owner: every conversation row liquid glass like
- * the bar; they sample the static aurora backdrop, never the list
+ * the bar; they sample the static page backdrop (wallpaper or plain surface), never the list
  * recording they sit in) — sampling at half resolution per
  * axis (`downscaleFactor = 2`). [Fallback] is everything else
  * repeated, small or in a separate window (cards, bubbles, settings
@@ -535,9 +643,9 @@ enum class GlassTint {
     /** List row / settings row surface. */
     Row,
     /** Chat-list row surface (stage 4.3): true Half-tier refraction of
-     * the aurora backdrop like the bar, so the tint stays thinner than
-     * [Row]'s fallback veil — the sampled aurora is the body, this only
-     * lifts text contrast over it. */
+     * the page backdrop like the bar, so the tint stays thinner than
+     * [Row]'s fallback veil — the sampled wallpaper/surface is the body,
+     * this only lifts text contrast over it. */
     ChatRow,
     /** Card / panel surface (a Material Surface container). */
     Card,
@@ -570,7 +678,7 @@ enum class GlassTint {
         // panels, the folder shell and modal bodies read as flat
         // grey plates. Dark alphas step down so the sampled scene
         // stays the body; text contrast is carried by the dark-dimmed
-        // global wallpaper (drawAurora) and the frosted modal snapshot.
+        // global wallpaper (drawPageBackground) and the frosted modal snapshot.
         // Surface / SurfaceHighest / Selected are untouched: they are
         // the floating bar pill and its indicator, whose dark look is
         // the canonical standard and must not move.
@@ -593,7 +701,7 @@ enum class GlassTint {
         Dialog -> scheme.surface.copy(alpha = a(0.58f, 0.46f)) // stage 5.5: over blurred wallpaper snapshot
         Inverse -> scheme.inverseSurface.copy(alpha = a(0.82f, 0.62f))
         Row -> scheme.surface.copy(alpha = a(0.38f, 0.22f))
-        ChatRow -> scheme.surface.copy(alpha = 0.16f) // stage 4.4: thinner, aurora shows through the row face
+        ChatRow -> scheme.surface.copy(alpha = 0.16f) // stage 4.4: thinner, the sampled backdrop is the row body
         Card -> scheme.surface.copy(alpha = a(0.55f, 0.34f))
         TopBar -> scheme.surface.copy(alpha = a(0.35f, 0.22f))
         Panel -> scheme.surfaceContainerHigh.copy(alpha = a(0.62f, 0.40f))
@@ -682,10 +790,10 @@ fun GlassShaderWarmup(modifier: Modifier = Modifier) {
     if (!warmed) return
     val backdrop = rememberGlassBackdrop()
     Box(modifier.size(48.dp)) {
-        // Recording layer outside, aurora inside it (stage 4.2b, see
-        // glassContentSource): the warmup chip must sample the aurora
-        // for the lens programs to compile on the real path.
-        Box(Modifier.fillMaxSize().glassBackdropSource(backdrop).glassAuroraBackground())
+        // Recording layer outside, page background inside it (stage 4.2b,
+        // see glassContentSource): the warmup chip must sample the real
+        // backdrop for the lens programs to compile on the real path.
+        Box(Modifier.fillMaxSize().glassBackdropSource(backdrop).glassPageBackground())
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             Box(
                 Modifier
@@ -736,20 +844,21 @@ fun GlassShaderWarmup(modifier: Modifier = Modifier) {
  * Stage 2.6 floating layer: a screen records its scrolling content with
  * [glassContentSource] and its controls sit in a sibling overlay sampling
  * that recording via [LocalGlassBackdrop] — the floating bar's exact
- * position relationship, repeated per screen. Aurora is painted into the
- * recording so the sampled scene matches the visible one.
+ * position relationship, repeated per screen. The page background
+ * (wallpaper, or the plain theme surface without one) is painted into
+ * the recording so the sampled scene matches the visible one.
  */
 @Composable
 fun Modifier.glassContentSource(backdrop: GlassBackdrop): Modifier =
     // Stage 4.2b order fix: the recording layer must be the OUTER
-    // modifier and the aurora inside it. Modifier chains apply
+    // modifier and the page background inside it. Modifier chains apply
     // outside-in, and layerBackdrop records what is drawn after it in
-    // the chain (its content); with the aurora first it was painted
+    // the chain (its content); with the background first it was painted
     // outside the recording, so glass sampling this backdrop refracted
-    // the content over an empty background instead of the aurora the
+    // the content over an empty background instead of the scene the
     // eye sees — the same order GlassBackdropBackground already used
     // for its inner recording box.
-    glassBackdropSource(backdrop).glassAuroraBackground()
+    glassBackdropSource(backdrop).glassPageBackground()
 
 /** Marks the app background as the backdrop source for glass buttons. */
 fun Modifier.glassBackdropSource(backdrop: GlassBackdrop): Modifier =
@@ -759,26 +868,13 @@ fun Modifier.glassBackdropSource(backdrop: GlassBackdrop): Modifier =
     if (Build.VERSION.SDK_INT >= 33) layerBackdrop(backdrop.layerBackdrop) else this
 
 /**
- * The background layer in-page glass refracts — and, since stage 2.3, the
- * app's visible liquid-glass wallpaper.
- *
- * Owner screenshots stage2/2.1/2.2: grey plastic, blue plastic, then
- * "还是没有变动跟之前差不多" — pale lavender flat capsules. The bar
- * refracts strongly in the same screenshots (list text bends at its
- * rim), so the pipeline was never the problem: in-page pieces sat over
- * a near-white flat sheet, and refracting a flat colour is invisible.
- * AiYuPlayer solved this in v1.3.1 with a background that itself has
- * visible saturated structure — mint/violet/coral/blue glows plus
- * hard-edged spots, rings and a diagonal band, because the lens needs
- * sharp colour boundaries to bend.
- *
- * Stage 2.3 copies that structure here (same hues as the player) at
- * clearly visible strength, and ContentSheet drops to mostly
- * transparent, so the aurora is the real visible background of every
- * page and in-page glass refracts the same scene the eye sees — the
- * bar's position relationship, finally with something to refract.
- * Strength is the owner's "背景强度" slider
- * ([GlassParams.backgroundStrength], default 0.85, 0 = plain surface).
+ * The page background layer in-page glass refracts (stage 10.2, owner:
+ * 背景只留壁纸或纯主题色): with a global wallpaper set, it alone is
+ * the background and the sampled scene; without one (or when its decode
+ * failed) the background is the plain theme surface — no gradient, no
+ * glow layer stacked under or over the wallpaper. Glass over a plain
+ * surface still carries the canonical tint/sheen/rim and lens; over a
+ * wallpaper it refracts the wallpaper itself.
  */
 
 /**
@@ -793,69 +889,176 @@ fun Modifier.glassBackdropSource(backdrop: GlassBackdrop): Modifier =
  */
 // Stage 3.2 perf: one shared decode. Every screen's glassContentSource used
 // to decode the full-resolution custom background again (4+ copies in RAM).
-private var customBackgroundCacheUri: Uri? = null
-private var customBackgroundCache by mutableStateOf<ImageBitmap?>(null)
+//
+// Stage 10.2 (owner, uninstall + reinstall: 首次进主页白色遮挡, 拉一下
+// 壁纸模糊进度条主页才透): the cache used to be a plain `cacheUri` var
+// plus a snapshot-state bitmap, and the reader short-circuited —
+// `if (uri == null || uri != cacheUri) null else cache` — so on the
+// first composition after a wallpaper was set (uri != cacheUri) the
+// bitmap state was never read and the composition never subscribed to
+// it. The decode then landed in the cache with nobody recomposing:
+// the page kept painting the plain white surface over the (already
+// transparent) sheet until something unrelated recomposed the
+// background — in practice the owner pulling the 壁纸模糊 slider,
+// which changes the derived backgroundBlur the page background reads.
+// The state is now ONE snapshot state on GlassSettings holding
+// uri+bitmap+failed together (see customBackgroundState), read
+// unconditionally in composition, so a landing decode always
+// recomposes every background and the wallpaper shows by itself —
+// the slider only ever changes the blur from here on.
+internal class CustomBackgroundState(
+    val uri: Uri?,
+    val bitmap: ImageBitmap?,
+    /** The uri [bitmap] was decoded from; differs from [uri] only
+     * while a newly picked wallpaper is still decoding and the
+     * previous bitmap is kept on screen. */
+    val bitmapUri: Uri?,
+    val failed: Boolean,
+)
+
 private var customBackgroundDecodeGeneration = 0
+private var customBackgroundDecodingUri: Uri? = null
+private var customBackgroundLastFailureAtMs = 0L
+private val customBackgroundLock = Any()
+private val customBackgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/** Minimum gap between unforced retries of a failed decode. */
+private const val CUSTOM_BACKGROUND_RETRY_GAP_MS = 10_000L
+
+/**
+ * Decodes [uri] into [GlassSettings.customBackgroundState] unless it
+ * is already decoded or already decoding. Called from
+ * [GlassSettings.load] and [GlassSettings.setBackground] with
+ * [force] (so the decode starts at process start / pick time, before
+ * any page asks, and a failed decode retries once per entry) and
+ * from [rememberCustomBackground] unforced as the page-entry retry
+ * path, throttled by [CUSTOM_BACKGROUND_RETRY_GAP_MS] so switching
+ * 主页/通讯录/设置/聊天 cannot re-decode a dead uri on every page.
+ * A slower decode of a wallpaper the user has already replaced must
+ * not land over the newer one (glass L6): only the latest generation
+ * writes the state, and it writes uri+bitmap+failed in one main-
+ * thread snapshot write — no separate failed-flag write that a
+ * newer pick could interleave with and leave stuck.
+ */
+private fun requestCustomBackgroundDecode(context: Context, uri: Uri?, force: Boolean = false) {
+    val generation: Int
+    synchronized(customBackgroundLock) {
+        val state = GlassSettings.customBackgroundState
+        // Already decoded and on screen: nothing to do, however
+        // often pages re-enter or load() re-runs. A kept previous
+        // bitmap (bitmapUri != uri) is not a hit.
+        if (uri != null && state.bitmapUri == uri && state.bitmap != null) return
+        if (uri != null && customBackgroundDecodingUri == uri) return
+        if (
+            uri != null && !force && state.uri == uri && state.failed &&
+            System.currentTimeMillis() - customBackgroundLastFailureAtMs <
+            CUSTOM_BACKGROUND_RETRY_GAP_MS
+        ) {
+            return
+        }
+        generation = ++customBackgroundDecodeGeneration
+        customBackgroundDecodingUri = uri
+        if (uri == null) {
+            // Cleared: the state was already dropped by
+            // setBackground/load; just invalidate any in-flight
+            // decode of the old wallpaper.
+            customBackgroundDecodingUri = null
+            return
+        }
+    }
+    val appContext = context.applicationContext
+    customBackgroundScope.launch {
+        val decoded = decodeCustomBackground(appContext, uri)
+        // Land on the main thread: the state write that repaints
+        // every background is then an ordinary main-thread snapshot
+        // write, applied with the next frame — never dependent on
+        // an unrelated params/blur change to be noticed.
+        withContext(Dispatchers.Main) {
+            synchronized(customBackgroundLock) {
+                if (generation == customBackgroundDecodeGeneration) {
+                    customBackgroundDecodingUri = null
+                    if (decoded == null) {
+                        customBackgroundLastFailureAtMs = System.currentTimeMillis()
+                    }
+                    // Success swaps the bitmap in; failure drops it
+                    // and sets failed in the same write, so pages
+                    // degrade to the plain surface (content
+                    // readable, Settings shows the failure) instead
+                    // of transparent sheets over a white layer.
+                    GlassSettings.customBackgroundState =
+                        CustomBackgroundState(
+                            uri = uri,
+                            bitmap = decoded,
+                            bitmapUri = if (decoded != null) uri else null,
+                            failed = decoded == null,
+                        )
+                }
+            }
+        }
+    }
+}
+
+private suspend fun decodeCustomBackground(context: Context, uri: Uri): ImageBitmap? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val metrics = context.resources.displayMetrics
+            val targetW = metrics.widthPixels.coerceAtLeast(1)
+            val targetH = metrics.heightPixels.coerceAtLeast(1)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            // Halve while the result still covers the window on
+            // both axes; then enforce the hard caps for extreme
+            // aspect ratios the cover rule cannot shrink.
+            while (
+                bounds.outWidth / (sample * 2) >= targetW &&
+                bounds.outHeight / (sample * 2) >= targetH
+            ) {
+                sample *= 2
+            }
+            while (
+                bounds.outWidth / sample > 4096 ||
+                bounds.outHeight / sample > 4096 ||
+                (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 8_388_608L
+            ) {
+                sample *= 2
+            }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(
+                    input,
+                    null,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                )?.asImageBitmap()
+            }
+        }.onFailure {
+            // A silent null here is indistinguishable from a deleted
+            // photo in the field; log the cause (scheme only, never
+            // the full uri) so a "suddenly white" report is
+            // diagnosable from logcat.
+            Log.w("BGlass", "wallpaper decode failed (${uri.scheme})", it)
+        }.getOrNull()
+    }
 
 @Composable
 private fun rememberCustomBackground(): ImageBitmap? {
     val context = LocalContext.current
-    val uri = GlassSettings.backgroundUri
-    LaunchedEffect(uri) {
-        if (uri == customBackgroundCacheUri && (uri == null || customBackgroundCache != null)) {
-            return@LaunchedEffect
-        }
-        val generation = ++customBackgroundDecodeGeneration
-        val decoded = if (uri == null) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val metrics = context.resources.displayMetrics
-                    val targetW = metrics.widthPixels.coerceAtLeast(1)
-                    val targetH = metrics.heightPixels.coerceAtLeast(1)
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        BitmapFactory.decodeStream(input, null, bounds)
-                    }
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-                    var sample = 1
-                    // Halve while the result still covers the window on
-                    // both axes; then enforce the hard caps for extreme
-                    // aspect ratios the cover rule cannot shrink.
-                    while (
-                        bounds.outWidth / (sample * 2) >= targetW &&
-                        bounds.outHeight / (sample * 2) >= targetH
-                    ) {
-                        sample *= 2
-                    }
-                    while (
-                        bounds.outWidth / sample > 4096 ||
-                        bounds.outHeight / sample > 4096 ||
-                        (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 8_388_608L
-                    ) {
-                        sample *= 2
-                    }
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        BitmapFactory.decodeStream(
-                            input,
-                            null,
-                            BitmapFactory.Options().apply { inSampleSize = sample },
-                        )?.asImageBitmap()
-                    }
-                }.getOrNull()
-            }
-        }
-        // A slower decode of a wallpaper the user has already replaced
-        // must not land over the newer one (glass L6).
-        if (generation != customBackgroundDecodeGeneration) return@LaunchedEffect
-        customBackgroundCacheUri = uri
-        customBackgroundCache = decoded
-        GlassSettings.customBackgroundFailed = uri != null && decoded == null
-    }
-    // Never hand out the previous wallpaper under a new URI while its
-    // decode is still in flight (glass L6).
-    return if (uri == null || uri != customBackgroundCacheUri) null else customBackgroundCache
+    // Read the one state unconditionally (stage 10.2, see the state
+    // note above): this subscription is what makes a landing decode
+    // repaint the page by itself, with no slider pull and no
+    // incidental recomposition needed — at blur 0 exactly as at any
+    // other value, since the draw path below is the same state.
+    val state = GlassSettings.customBackgroundState
+    LaunchedEffect(state.uri) { requestCustomBackgroundDecode(context, state.uri) }
+    // While a newly picked wallpaper decodes, state.bitmap is still
+    // the previous wallpaper: keep showing it rather than flashing
+    // the white surface (the old glass L6 rule handed out null
+    // here, which is precisely the white interim). The swap to the
+    // new bitmap — or the explicit degradation on failure — is the
+    // single atomic state write in requestCustomBackgroundDecode.
+    return state.bitmap
 }
 
 private fun DrawScope.drawCustomBackground(bitmap: ImageBitmap, blurDp: Float) {
@@ -1054,239 +1257,72 @@ private object WallpaperBlurCache {
 fun GlassBackdropBackground(backdrop: GlassBackdrop, modifier: Modifier = Modifier, visible: Boolean = true) {
     val custom = rememberCustomBackground()
     // Painted twice, deliberately: the recorded layer is what in-page
-    // glass samples, the outer drawBehind is what the eye sees. Stage
-    // 2.3's first cut painted only inside the recording and the aurora
-    // never reached the screen (self-check pixels: uniform near-white),
-    // while buttons sampled the hidden colours flat — the same trap as
-    // stage 2.1's blue plastic. Same drawing both times, so sampled
-    // scene and visible scene match, as the floating bar's do.
+    // glass samples, the outer drawBehind is what the eye sees. Same
+    // drawing both times, so sampled scene and visible scene match,
+    // as the floating bar's do.
     Box(
-        if (visible) modifier.cachedAuroraBackground(custom) else modifier
+        if (visible) modifier.pageBackground(custom) else modifier
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .glassBackdropSource(backdrop)
-                .cachedAuroraBackground(custom)
+                .pageBackground(custom)
         )
     }
-}
-
-/** Paints the same aurora visibly (stage 2.4: inside the content recording, so the bar refracts it too). */
-@Composable
-fun Modifier.glassAuroraBackground(
-    useGlobalWallpaper: Boolean = true,
-    // Extra wallpaper blur on top of the user's 背景模糊, baked into the
-    // cached blurred bitmap instead of a resident full-screen blur
-    // layer (the music player's backdrop, glass L4).
-    extraBlurDp: Float = 0f,
-): Modifier {
-    // Stage 4.8: the custom background is the global wallpaper — every
-    // scene except the inside of a conversation, which keeps its own
-    // chat wallpaper (ChatScreen passes false and gets plain aurora).
-    val custom = if (useGlobalWallpaper) rememberCustomBackground() else null
-    return cachedAuroraBackground(custom, extraBlurDp)
 }
 
 /**
- * Stage 3.2 perf: the aurora is ten full-screen radial gradients; painting
- * them into every backdrop recording every frame was ~30 full-screen
- * gradient passes at 120 Hz. Rasterise once into a bitmap (rebuilt only
- * when size/theme/strength changes — snapshot reads inside drawWithCache
- * invalidate the cache, not composition) and blit it. Same pixels.
+ * Paints the page background (stage 10.2): the global wallpaper when one
+ * is set and decodes, otherwise the plain theme surface. No gradient
+ * layer in either case, and nothing is stacked over the
+ * wallpaper. Inside a conversation the chat keeps its own wallpaper
+ * layer, so ChatScreen passes [useGlobalWallpaper] = false and gets the
+ * plain surface under it.
  */
 @Composable
-private fun Modifier.cachedAuroraBackground(custom: ImageBitmap?, extraBlurDp: Float = 0f): Modifier {
+fun Modifier.glassPageBackground(
+    useGlobalWallpaper: Boolean = true,
+    // Extra wallpaper blur on top of the user's 背景模糊, baked into the
+    // cached blurred bitmap instead of a resident full-screen blur
+    // layer (the music player's backdrop, glass L4). Wallpaper only:
+    // the plain surface is never blurred.
+    extraBlurDp: Float = 0f,
+): Modifier {
+    val custom = if (useGlobalWallpaper) rememberCustomBackground() else null
+    return pageBackground(custom, extraBlurDp)
+}
+
+@Composable
+private fun Modifier.pageBackground(custom: ImageBitmap?, extraBlurDp: Float = 0f): Modifier {
     val colors = MaterialTheme.colorScheme
-    // Stage 3.3 pull perf: drawWithCache re-runs whenever the size changes,
-    // and a pull-down header used to shrink the recorded list box every
-    // frame — re-rasterising ten full-screen gradients into a fresh bitmap
-    // per frame. Keep the bitmap in a holder and reuse it while the width,
-    // theme and strength hold and it is at least as tall as asked: the
-    // aurora is soft glows, drawing its top crop at a shorter height is the
-    // same picture. It is rebuilt only when it must grow or its inputs change.
-    // Stage 4.3: the holder is process-wide, not per composition. Every
-    // pushed page paints its own aurora root, and a fresh holder made
-    // each destination rasterise ten full-screen gradients into a new
-    // bitmap in its first transition frame — the click-then-stall the
-    // owner felt on entering a chat or a settings page (Back was
-    // smooth: nothing new composes). Pages now blit the shared bitmap.
-    // Stage 5.7: read in composition, not only inside drawWithCache —
-    // the owner dragged 壁纸模糊 and saw nothing change; subscribing
-    // here guarantees a fresh modifier (and redraw) per slider step.
-    // Per-field derived reads: dragging an unrelated glass slider no
-    // longer recomposes every aurora root (glass M7).
-    val strength = GlassSettings.backgroundStrength.coerceIn(0f, 1.5f)
+    // Read in composition (stage 5.7): subscribing here guarantees a
+    // fresh modifier (and redraw) per 背景模糊 slider step. Per-field
+    // derived read: dragging an unrelated glass slider does not
+    // recompose every page root (glass M7).
     val bgBlur = (GlassSettings.backgroundBlur + extraBlurDp).coerceIn(0f, 24f)
-    return drawWithCache {
-        if (custom != null) {
-            onDrawBehind { drawAurora(colors, strength, custom, bgBlur) }
-        } else {
-            val w = size.width.toInt().coerceAtLeast(1)
-            val h = size.height.toInt().coerceAtLeast(1)
-            // Multi-slot: split-screen / multi-window widths alternate
-            // between two sizes, and a single holder re-rasterised ten
-            // gradients on every alternation (glass L5).
-            val holder = AuroraBitmapCache.holderFor(w, colors, strength, bgBlur)
-            val cached = holder.bitmap
-            val bitmap =
-                if (cached != null && holder.height >= h) {
-                    cached
-                } else {
-                    ImageBitmap(w, h).also { fresh ->
-                        CanvasDrawScope().draw(this, layoutDirection, Canvas(fresh), size) {
-                            drawAurora(colors, strength, null, bgBlur)
-                        }
-                        holder.bitmap = fresh
-                        holder.width = w
-                        holder.height = h
-                        holder.colors = colors
-                        holder.strength = strength
-                        holder.bgBlur = bgBlur
-                    }
-                }
-            onDrawBehind {
-                drawImage(
-                    image = bitmap,
-                    srcSize = IntSize(size.width.toInt().coerceAtMost(bitmap.width), size.height.toInt().coerceAtMost(bitmap.height)),
-                    dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                )
-            }
-        }
-    }
+    return drawBehind { drawPageBackground(colors, custom, bgBlur) }
 }
 
-/** Process-wide aurora bitmap cache (stage 4.3, see [cachedAuroraBackground]). Main thread only. */
-private object AuroraBitmapCache {
-    private const val MAX_HOLDERS = 3
-    private val holders = ArrayDeque<AuroraBitmapHolder>()
-
-    fun holderFor(width: Int, colors: ColorScheme, strength: Float, bgBlur: Float): AuroraBitmapHolder {
-        val existing = holders.firstOrNull {
-            it.width == width && it.colors == colors && it.strength == strength && it.bgBlur == bgBlur
-        }
-        if (existing != null) {
-            holders.remove(existing)
-            holders.addLast(existing)
-            return existing
-        }
-        val fresh = AuroraBitmapHolder()
-        holders.addLast(fresh)
-        // Evicted holders are dropped, not recycled: a live
-        // drawWithCache lambda may still capture their bitmap.
-        while (holders.size > MAX_HOLDERS) holders.removeFirst()
-        return fresh
-    }
-}
-
-/** The aurora bitmap [cachedAuroraBackground] reuses across size changes (stage 3.3). */
-private class AuroraBitmapHolder {
-    var bitmap: ImageBitmap? = null
-    var width: Int = 0
-    var height: Int = 0
-    var colors: ColorScheme? = null
-    var strength: Float = Float.NaN
-    var bgBlur: Float = Float.NaN
-}
-
-private fun DrawScope.drawAurora(
+/**
+ * The one page-background drawing both the eye and the backdrop
+ * recording share: [custom] wallpaper alone (dark theme dims it, as
+ * chat wallpapers already dim, so labels and tints that flipped dark
+ * stay readable over a light photo; light theme draws the original
+ * image untouched), or the plain theme surface when there is none.
+ */
+private fun DrawScope.drawPageBackground(
     colors: ColorScheme,
-    strength: Float,
-    custom: ImageBitmap? = null,
+    custom: ImageBitmap?,
     bgBlur: Float = 0f,
 ) {
-    if (custom != null) {
-        drawCustomBackground(custom, bgBlur)
-        // Stage 6.7 (owner: 暗色模式有黑印 + 很多假液态玻璃): the
-        // global wallpaper was never dimmed for dark theme, so a light
-        // photo stayed light while every tint, veil and label flipped
-        // dark — near-black veils smeared grey over it, white labels
-        // vanished on it, and sampled glass read as flat grey/white
-        // plates instead of refracting a dark scene. Dark theme dims
-        // the global wallpaper like chat wallpapers already dim
-        // (ChatWallpaperLayer darkThemeDimming); light theme draws the
-        // original image untouched. This is the one drawing both the
-        // eye and the backdrop recording share, so sampled and visible
-        // scenes stay identical.
-        if (colors.surface.luminance() < 0.5f) {
-            drawRect(Color.Black.copy(alpha = 0.42f))
-        }
+    if (custom == null) {
+        drawRect(colors.surface)
         return
     }
-    val w = size.width
-    val h = size.height
-    drawRect(
-        brush = Brush.verticalGradient(
-            listOf(colors.surface, colors.surfaceContainer),
-        )
-    )
-    if (strength <= 0.01f) return
-    // Stage 4.4 (owner: 对话列表没有背景，验证不了): the glows below
-    // were multiplied by the default backgroundStrength 0.30, landing
-    // at ~0.08 alpha — near-white, so the chat list read as having no
-    // background at all and the rows' true refraction had nothing
-    // visible to bend. The recipe itself is stronger now (same hues,
-    // same places, every page alike — the chat page's included); the
-    // user's strength slider still scales it, and dark themes take a
-    // smaller boost since saturated colour already reads over a dark
-    // surface (no neon).
-    val boost = if (colors.surface.luminance() < 0.5f) 1.35f else 1.9f
-    // AiYuPlayer's hues: Mint / Violet / Coral / sky blue.
-    val mint = Color(0xFF5EEAD4)
-    val violet = Color(0xFFA78BFA)
-    val coral = Color(0xFFFB7185)
-    val blue = Color(0xFF38BDF8)
-    fun glow(color: Color, center: Offset, radius: Float, alpha: Float) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0f to color.copy(alpha = (alpha * strength * boost).coerceIn(0f, 1f)),
-                    0.65f to color.copy(alpha = (alpha * 0.55f * strength * boost).coerceIn(0f, 1f)),
-                    1f to Color.Transparent,
-                ),
-                center = center,
-                radius = radius,
-            ),
-            radius = radius,
-            center = center,
-        )
-    }
-    // Saturated glows in every region a glass piece can sit:
-    // header/folder bar (top), action rows (upper third),
-    // search and list rows (middle), bottom bar zone.
-    glow(mint, Offset(w * 0.02f, h * 0.02f), w * 0.95f, 0.30f)
-    glow(violet, Offset(w * 1.02f, h * 0.08f), w * 0.90f, 0.28f)
-    glow(coral, Offset(w * 0.0f, h * 0.42f), w * 0.95f, 0.24f)
-    glow(blue, Offset(w * 1.05f, h * 0.58f), w * 0.90f, 0.25f)
-    glow(violet, Offset(w * 0.10f, h * 0.88f), w * 0.95f, 0.26f)
-    glow(mint, Offset(w * 0.95f, h * 1.02f), w * 0.90f, 0.25f)
-    // Hard-edged shapes: sharp boundaries for the lens to bend
-    // (player v1.3.1). A smooth gradient refracts invisibly.
-    glow(mint, Offset(w * 0.80f, h * 0.17f), w * 0.22f, 0.20f)
-    glow(violet, Offset(w * 0.14f, h * 0.30f), w * 0.16f, 0.20f)
-    glow(blue, Offset(w * 0.90f, h * 0.70f), w * 0.18f, 0.20f)
-    glow(coral, Offset(w * 0.08f, h * 0.76f), w * 0.19f, 0.18f)
-    // Ring, upper-left of centre.
-    drawCircle(
-        color = violet.copy(alpha = (0.16f * strength * boost).coerceIn(0f, 1f)),
-        radius = w * 0.30f,
-        center = Offset(w * 0.06f, h * 0.52f),
-        style = Stroke(width = 3.dp.toPx()),
-    )
-    // Diagonal coral band across the lower middle.
-    withTransform({
-        rotate(degrees = -16f, pivot = Offset(w * 0.5f, h * 0.66f))
-    }) {
-        drawRect(
-            brush = Brush.horizontalGradient(
-                listOf(
-                    coral.copy(alpha = (0.14f * strength * boost).coerceIn(0f, 1f)),
-                    Color.Transparent,
-                )
-            ),
-            topLeft = Offset(-w * 0.2f, h * 0.62f),
-            size = androidx.compose.ui.geometry.Size(w * 1.1f, h * 0.075f),
-        )
+    drawCustomBackground(custom, bgBlur)
+    if (colors.surface.luminance() < 0.5f) {
+        drawRect(Color.Black.copy(alpha = 0.42f))
     }
 }
 
@@ -1541,7 +1577,7 @@ private fun DrawScope.shapePath(
  * shares the one private body below.
  */
 fun Modifier.canonicalGlass(
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     tint: GlassTint = GlassTint.Surface,
     sampling: GlassSampling = GlassSampling.Fallback,
     elevationHint: Float = 0f,
@@ -1564,7 +1600,7 @@ fun Modifier.canonicalGlass(
  * full press.
  */
 fun Modifier.canonicalGlassInteractive(
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     tint: GlassTint = GlassTint.Surface,
     sampling: GlassSampling = GlassSampling.Half,
     elevationHint: Float = 0f,
@@ -1617,7 +1653,8 @@ private fun Modifier.glassBody(
     val drawCache = remember { GlassDrawCache() }
     // Stage 5.5 modal glass: menus/sheets/dialogs live in separate windows and cannot
     // sample the recording layer, so their container draws the same global wallpaper
-    // (or aurora) blurred as its body — snapshot glass, canonical tint/sheen/rim on top.
+    // blurred as its body (plain theme surface without one) — snapshot glass,
+    // canonical tint/sheen/rim on top.
     val isModalTint = tint == GlassTint.Menu || tint == GlassTint.Sheet || tint == GlassTint.Dialog
     val modalWallpaper = if (isModalTint) rememberCustomBackground() else null
     // Stage 6.5: inside a chat the modal body is the chat's own
@@ -1760,7 +1797,7 @@ private fun Modifier.glassBody(
                         } else if (modalWallpaper != null) {
                             drawCustomBackground(modalWallpaper, (16f + gp.backgroundBlur.coerceIn(0f, 12f)).coerceAtMost(24f))
                         } else {
-                            drawAurora(modalColors, gp.backgroundStrength.coerceIn(0f, 1.5f), null, 20f)
+                            drawRect(modalColors.surface)
                         }
                     }
                     // Stage 4.2: the fallback is the bar's surface recipe
@@ -1823,7 +1860,7 @@ fun GlassButton(
     tint: GlassTint = GlassTint.Surface,
     // Unspecified resolves to the theme's onSurface (light/dark aware).
     contentColor: Color = Color.Unspecified,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = GlassShapes.Pill,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
     // Floating buttons sample at the Half tier; a button in a sheet or
     // dialog (separate window) passes Fallback explicitly.
@@ -2134,7 +2171,7 @@ fun GlassSlider(
     val fillColor = MaterialTheme.colorScheme.primary
     val fillBrush = remember(fillColor) {
         Brush.horizontalGradient(
-            listOf(fillColor.copy(alpha = 0.85f), fillColor.copy(alpha = 0.95f)),
+            listOf(fillColor.copy(alpha = GlassCanonical.FILL_ALPHA_START), fillColor.copy(alpha = GlassCanonical.FILL_ALPHA_END)),
         )
     }
     val percent by remember { derivedStateOf { (externalFraction * 100f).roundToInt() } }
@@ -2233,8 +2270,8 @@ fun GlassSlider(
                 .fillMaxWidth()
                 .height(12.dp)
                 .graphicsLayer { scaleY = trackScale }
-                .clip(RoundedCornerShape(50))
-                .canonicalGlass(shape = RoundedCornerShape(50), sampling = GlassSampling.Fallback)
+                .clip(GlassShapes.Pill)
+                .canonicalGlass(shape = GlassShapes.Pill, sampling = GlassSampling.Fallback)
                 .drawWithContent {
                     drawContent()
                     val fraction = fractionState.value

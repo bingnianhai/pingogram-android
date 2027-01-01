@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import dev.kyralabs.pingogram.core.ui.theme.pingogramColors
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -228,12 +230,12 @@ internal fun DouyinImmersiveOverlay(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = formatSpeed(adjusting ?: 1f) + "×",
-                            color = Color.White,
+                            color = MaterialTheme.pingogramColors.onMediaOverlay,
                             style = douyinTextStyle(30.sp, FontWeight.Bold),
                         )
                         Text(
                             text = if (state.fingerInLock) "松手锁定" else "倍速",
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = 0.9f),
                             style = douyinTextStyle(13.sp, FontWeight.Bold),
                         )
                     }
@@ -255,7 +257,7 @@ internal fun DouyinImmersiveOverlay(
                             state.crossedLine -> "已越过判定线 · 斜滑进圆圈锁定"
                             else -> "上下滑动选倍速 · 越过判定线斜滑进圆圈"
                         },
-                        color = Color.White,
+                        color = MaterialTheme.pingogramColors.onMediaOverlay,
                         style = douyinTextStyle(13.sp, FontWeight.Bold),
                     )
                 }
@@ -282,7 +284,7 @@ internal fun DouyinImmersiveOverlay(
             ) {
                 Text(
                     text = state.notice.orEmpty(),
-                    color = Color.White,
+                    color = MaterialTheme.pingogramColors.onMediaOverlay,
                     style = douyinTextStyle(14.sp, FontWeight.Bold),
                 )
             }
@@ -314,7 +316,7 @@ internal fun DouyinImmersiveOverlay(
                     // R04: the capsule promises the locked value itself, not whatever
                     // the player happens to be at after another entry changed it.
                     text = "已锁定 " + formatSpeed(locked) + "× · 点按解锁",
-                    color = Color.White,
+                    color = MaterialTheme.pingogramColors.onMediaOverlay,
                     style = douyinTextStyle(14.sp, FontWeight.Bold),
                 )
             }
@@ -374,7 +376,7 @@ private fun SpeedJudgmentLine(onRight: Boolean, current: Float, crossed: Boolean
             ) {
                 Text(
                     text = formatSpeed(speed),
-                    color = Color.White.copy(alpha = if (isCurrent) 1f else 0.75f),
+                    color = MaterialTheme.pingogramColors.onMediaOverlay.copy(alpha = if (isCurrent) 1f else 0.75f),
                     style = douyinTextStyle(
                         if (isCurrent) 16.sp else 13.sp,
                         FontWeight.Bold,
@@ -420,7 +422,7 @@ private fun ClearScreenControls(
                 contentDescription = stringResource(
                     if (playing) R.string.media_pause else R.string.media_play,
                 ),
-                tint = Color.White,
+                tint = MaterialTheme.pingogramColors.onMediaOverlay,
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -449,12 +451,12 @@ private fun ClearScreenControls(
                 Icon(
                     painter = painterResource(UiR.drawable.ic_tune),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.pingogramColors.onMediaOverlay,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = formatSpeed(content.actions.speed) + "×",
-                    color = Color.White,
+                    color = MaterialTheme.pingogramColors.onMediaOverlay,
                     style = douyinTextStyle(16.sp, FontWeight.Bold),
                     modifier = Modifier.padding(start = 5.dp),
                 )

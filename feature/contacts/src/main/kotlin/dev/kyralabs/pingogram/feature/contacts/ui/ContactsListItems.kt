@@ -198,7 +198,7 @@ internal fun Modifier.row(
 @Composable
 internal fun rowInsets(): PaddingValues =
     // Stage 4.4: same gaps as the chat list's rows — contact rows are
-    // liquid glass over the visible aurora too, and the background
+    // liquid glass over the visible page background too, and the background
     // shows between and around them.
     PaddingValues(horizontal = MaterialTheme.spacing.medium, vertical = 3.dp)
 

@@ -61,6 +61,7 @@ import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.BotButtonEvent
 import dev.kyralabs.pingogram.feature.chat.ui.OpenLinkDialog
 import dev.kyralabs.pingogram.feature.chat.ui.preview.BotButtonsPreviewData
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 
 // What shows over the conversation after a bot's button was tapped (docs/DESIGN_SYSTEM.md §6 "Bot buttons").
 
@@ -256,6 +257,7 @@ internal fun BotPasswordContent(
         )
         val error = dialog.error?.let { errorText(it) }
         SecureTextField(
+            colors = chatGlassFieldColors(),
             state = password,
             modifier =
                 Modifier

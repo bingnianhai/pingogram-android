@@ -326,7 +326,7 @@ internal fun MediaViewerScreen(
                             Icon(
                                 painter = painterResource(UiR.drawable.ic_favorite_filled),
                                 contentDescription = null,
-                                tint = Color(0xFFFE2C55),
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(96.dp),
                             )
                         }

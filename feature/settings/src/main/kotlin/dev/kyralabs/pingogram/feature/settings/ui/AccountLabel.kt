@@ -1,6 +1,8 @@
 package dev.kyralabs.pingogram.feature.settings.ui
 
-import androidx.compose.foundation.background
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +19,7 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 @Composable
 internal fun AccountLabel(
     text: String,
-    container: Color,
+    tint: GlassTint,
     content: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -26,7 +28,7 @@ internal fun AccountLabel(
         text = text,
         modifier =
             modifier
-                .background(container, CircleShape)
+                .canonicalGlass(shape = CircleShape, tint = tint, sampling = GlassSampling.Half)
                 .padding(horizontal = spacing.small, vertical = spacing.extraSmall / 2),
         color = content,
         style = MaterialTheme.typography.labelMediumEmphasized,

@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,9 +68,9 @@ import dev.kyralabs.pingogram.core.ui.glass.GlassSlider
 import dev.kyralabs.pingogram.core.ui.glass.GlassSettings
 import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
+import dev.kyralabs.pingogram.core.ui.glass.GlassShapes
+import dev.kyralabs.pingogram.core.ui.glass.glassPageBackground
 import dev.kyralabs.pingogram.core.ui.image.TdlibFileImage
-import dev.kyralabs.pingogram.core.ui.theme.isAmoledBlack
 import dev.kyralabs.pingogram.core.ui.theme.spacing
 
 /** One row of the player's queue or favourites list (stage 8.9). */
@@ -118,21 +117,18 @@ fun MusicVinylPlayer(
 ) {
     var sheetOpen by remember { mutableIntStateOf(0) } // 0 closed, 1 queue, 2 favourites tab first
     Box(modifier.fillMaxSize()) {
-        // Same aurora/wallpaper background as every other page (UI-02);
-        // the wallpaper blur is baked into the cached blurred bitmap
-        // instead of a resident full-screen blur layer (glass L4).
-        val hasWallpaper = GlassSettings.backgroundUri != null && !GlassSettings.customBackgroundFailed
+        // Same page background as every other page (stage 10.2): the
+        // global wallpaper alone (extra blur baked into the cached
+        // blurred bitmap, glass L4), or the plain theme surface with
+        // no wallpaper — AMOLED surface is already true black. No
+        // veil stacked over the wallpaper; the glass controls carry
+        // their own tint.
+        val hasWallpaper = GlassSettings.hasCustomBackgroundBitmap
         Box(
-            Modifier.fillMaxSize().glassAuroraBackground(
+            Modifier.fillMaxSize().glassPageBackground(
                 extraBlurDp = if (hasWallpaper) 20f else 0f,
             ),
         )
-        if (hasWallpaper) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)))
-        } else if (isAmoledBlack()) {
-            // UI-33: AMOLED pages are true black, not aurora grey.
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
-        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
         // R26: the disc shrinks with the window instead of pushing the
         // controls off a short or landscape screen. The chrome around it
@@ -399,8 +395,8 @@ private fun ModeButton(
         Modifier
             .widthIn(min = 72.dp, max = 112.dp)
             .height(44.dp)
-            .clip(RoundedCornerShape(50))
-            .canonicalGlass(RoundedCornerShape(50), GlassTint.Surface, GlassSampling.Half)
+            .clip(GlassShapes.Pill)
+            .canonicalGlass(GlassShapes.Pill, GlassTint.Surface, GlassSampling.Half)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -571,9 +567,9 @@ private fun SheetTab(
 ) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(GlassShapes.Pill)
             .canonicalGlass(
-                shape = RoundedCornerShape(50),
+                shape = GlassShapes.Pill,
                 tint = if (selected) GlassTint.Selected else GlassTint.Transparent,
                 sampling = GlassSampling.Fallback,
             )

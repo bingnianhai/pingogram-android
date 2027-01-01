@@ -118,10 +118,9 @@ internal fun FolderTabs(
         remember(menu, canEditFolders, enabled, haptics, resources, onAction) {
             TabMenu(menu, canEditFolders, enabled, haptics, resources, onAction)
         }
-    // Stage 8.6 (owner correction: 对话栏肯定要液态玻璃, 去掉的是它
-    // 后面的极光背景): the folder shell is liquid glass again — the
-    // canonical thin-tint, true-refraction, zero-rim capsule, sampling
-    // the recorded list over the chat list page's solid surface.
+    // Stage 10.2: the folder shell is liquid glass — the canonical
+    // thin-tint, true-refraction, zero-stroke capsule, sampling the
+    // recorded list over the chat list page background.
     Box(
         modifier =
             modifier

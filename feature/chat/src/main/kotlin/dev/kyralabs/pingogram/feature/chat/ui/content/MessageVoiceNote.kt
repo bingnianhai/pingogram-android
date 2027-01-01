@@ -136,7 +136,7 @@ private fun WaveformAndTime(
                 Text(text = time, color = colors.content, maxLines = 1, style = MaterialTheme.typography.labelSmall)
                 if (!content.isListened) Badge(containerColor = colors.accent)
             }
-            SpeedChip(playback.inPlayer, playback.speed, onChangeSpeed, colors.block, colors.blockContent)
+            SpeedChip(playback.inPlayer, playback.speed, onChangeSpeed)
         }
     }
 }

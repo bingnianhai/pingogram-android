@@ -53,7 +53,6 @@ import androidx.compose.ui.zIndex
 import dev.kyralabs.pingogram.core.domain.model.TopicColor
 import dev.kyralabs.pingogram.core.ui.component.ContentSheet
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
-import dev.kyralabs.pingogram.core.ui.component.EmptyState
 import dev.kyralabs.pingogram.core.ui.component.ListReorderState
 import dev.kyralabs.pingogram.core.ui.component.animateItem
 import dev.kyralabs.pingogram.core.ui.component.dragHandle
@@ -75,9 +74,10 @@ import dev.kyralabs.pingogram.feature.chat.ui.insetContentPadding
 import dev.kyralabs.pingogram.feature.chat.ui.preview.TopicsPreviewStates
 import dev.kyralabs.pingogram.feature.chat.ui.senderPreview
 import dev.kyralabs.pingogram.feature.chat.ui.sheetRowInsets
+import dev.kyralabs.pingogram.feature.chat.ui.chatPageBackground
+import dev.kyralabs.pingogram.feature.chat.ui.ChatGlassEmptyState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import dev.kyralabs.pingogram.core.ui.R as UiR
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
 
 /**
  * The topic list of a forum (`REQUIREMENTS.md` FR-C9, `docs/DESIGN_SYSTEM.md` §6 "Forum topics"): the conversation's
@@ -108,9 +108,9 @@ internal fun ForumTopicsScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
-        // Stage 4.0: the page root paints its own aurora, opaque, so the
-        // whole page (background + foreground) slides as one layer.
-        modifier = modifier.glassAuroraBackground(),
+        // Stage 10.2: plain-surface root (clear over a global wallpaper),
+        // opaque so the whole page slides as one layer.
+        modifier = modifier.chatPageBackground(),
         topBar = {
             ChatTopBar(
                 header = state.header,
@@ -265,7 +265,7 @@ private fun MoreTopics(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TopicsEmpty(modifier: Modifier = Modifier) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s20,
         title = stringResource(R.string.topics_empty_title),
         body = stringResource(R.string.topics_empty_body),
@@ -281,7 +281,7 @@ private fun TopicsError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EmptyState(
+    ChatGlassEmptyState(
         scene = Illustrations.s06,
         title = stringResource(R.string.topics_error_title),
         body = errorText(content.error),

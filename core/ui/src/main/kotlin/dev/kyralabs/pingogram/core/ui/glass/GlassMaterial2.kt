@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -85,11 +84,11 @@ import kotlinx.coroutines.delay
  * secure fields join the glass pipeline. Dialogs and snackbars live in
  * independent windows, so they use the translucent glass surface
  * (GlassSampling.Fallback) driven by the same [GlassParams] sliders; top
- * bars float over the aurora backdrop and sample it at the Half tier.
+ * bars float over the page backdrop and sample it at the Half tier.
  * Stage 4.2b: container colours classify onto GlassTint roles.
  */
 
-private val DialogShape = RoundedCornerShape(28.dp)
+private val DialogShape = GlassShapes.Dialog
 
 @Composable
 fun GlassMaterialAlertDialog(
@@ -108,7 +107,17 @@ fun GlassMaterialAlertDialog(
     tonalElevation: Dp = 0.dp,
     properties: DialogProperties = DialogProperties(),
 ) {
-    val tint = glassTintRole(containerColor, MaterialTheme.colorScheme, GlassTint.Dialog)
+    // Stage 10.2: a dialog container is always modal snapshot glass.
+    // The old surface.copy(alpha = 0.82) call sites classified by hue
+    // onto GlassTint.Row, bypassing the snapshot body and the Dialog
+    // alpha recipe; surface-family hues now take Dialog, other hues
+    // (error/primary containers) keep their role.
+    val classified = glassTintRole(containerColor, MaterialTheme.colorScheme, GlassTint.Dialog)
+    val tint = if (classified == GlassTint.Row || classified == GlassTint.Card || classified == GlassTint.Panel) {
+        GlassTint.Dialog
+    } else {
+        classified
+    }
     // Stage 5.5: modal window — container is snapshot glass (GlassTint.Dialog),
     // rows inside must not sample the activity recording from the wrong window.
     androidx.compose.runtime.CompositionLocalProvider(LocalGlassModalSurface provides true) {
@@ -190,7 +199,7 @@ private fun GlassToastPill(modifier: Modifier = Modifier, content: @Composable (
     ) { content() }
 }
 
-private val ToastPillShape = RoundedCornerShape(50)
+private val ToastPillShape = GlassShapes.Pill
 
 @Composable
 private fun Modifier.toastPillGlass(shape: Shape = ToastPillShape): Modifier =
@@ -396,7 +405,7 @@ private fun glassTopBarColors(colors: TopAppBarColors, glassEnabled: Boolean): T
             colors.containerColor
         },
         scrolledContainerColor = if (colors.scrolledContainerColor == scheme.surfaceContainer) {
-            scheme.surface.copy(alpha = 0.52f)
+            scheme.surface.copy(alpha = GlassCanonical.SCROLLED_TOP_BAR_ALPHA)
         } else {
             colors.scrolledContainerColor
         },
@@ -516,8 +525,8 @@ fun GlassMaterialToggleButton(
             .then(
                 if (glassEnabled) {
                     Modifier
-                        .clip(RoundedCornerShape(50))
-                        .canonicalGlass(shape = RoundedCornerShape(50), tint = tint, sampling = GlassSampling.Half)
+                        .clip(GlassShapes.Pill)
+                        .canonicalGlass(shape = GlassShapes.Pill, tint = tint, sampling = GlassSampling.Half)
                 } else {
                     Modifier
                 },
@@ -621,8 +630,8 @@ fun GlassMaterialBadge(
 ) {
     val tint = glassTintRole(containerColor, MaterialTheme.colorScheme, GlassTint.ErrorStrong)
     MaterialBadge(
-        modifier = modifier.clip(RoundedCornerShape(50)).canonicalGlass(
-            shape = RoundedCornerShape(50),
+        modifier = modifier.clip(GlassShapes.Pill).canonicalGlass(
+            shape = GlassShapes.Pill,
             tint = tint,
             sampling = GlassSampling.Fallback,
         ),
@@ -643,8 +652,8 @@ fun GlassMaterialPlainTooltip(
 ) {
     Box(
         // UI-14: one tooltip corner档, the rich tooltip's 16dp.
-        modifier.clip(RoundedCornerShape(16.dp)).canonicalGlass(
-            shape = RoundedCornerShape(16.dp),
+        modifier.clip(GlassShapes.Tooltip).canonicalGlass(
+            shape = GlassShapes.Tooltip,
             tint = GlassTint.Inverse,
             sampling = GlassSampling.Fallback,
         ).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -665,8 +674,8 @@ fun GlassMaterialRichTooltip(
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier.clip(RoundedCornerShape(16.dp)).canonicalGlass(
-            shape = RoundedCornerShape(16.dp),
+        modifier.clip(GlassShapes.Tooltip).canonicalGlass(
+            shape = GlassShapes.Tooltip,
             tint = GlassTint.Dialog,
             sampling = GlassSampling.Fallback,
         ).padding(12.dp),

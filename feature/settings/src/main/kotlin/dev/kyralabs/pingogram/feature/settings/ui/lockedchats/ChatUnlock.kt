@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.settings.ui.lockedchats
 
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -121,7 +122,7 @@ internal fun ChatUnlockScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
         PasscodeEntry(

@@ -1,5 +1,6 @@
 package dev.kyralabs.pingogram.feature.media.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +58,7 @@ internal fun StorageRationaleDialog(onAnswer: (proceed: Boolean) -> Unit) {
         },
         icon = { Icon(painter = painterResource(UiR.drawable.ic_download), contentDescription = null) },
         title = { Text(stringResource(R.string.media_storage_rationale_title)) },
-        text = { Text(stringResource(R.string.media_storage_rationale_body)) }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        text = { Text(stringResource(R.string.media_storage_rationale_body)) }, containerColor = Color.Transparent)
 }
 
 /**
@@ -119,7 +120,7 @@ internal fun DeleteMediaDialog(
                     ForEveryoneCheckbox(checked = forEveryone, onCheckedChange = { forEveryone = it })
                 }
             }
-        }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+        }, containerColor = Color.Transparent)
 }
 
 /** "Delete for everyone" with its check box, toggled as one, which screen readers read as one check box. */

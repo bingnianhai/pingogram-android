@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
+import dev.kyralabs.pingogram.core.ui.glass.GlassMaterialHorizontalDivider as HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -50,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,15 +64,17 @@ import dev.kyralabs.pingogram.core.ui.R as UiR
 import dev.kyralabs.pingogram.core.ui.component.DelayedLoadingIndicator
 import dev.kyralabs.pingogram.core.ui.theme.sizes
 import dev.kyralabs.pingogram.core.ui.theme.spacing
-import dev.kyralabs.pingogram.core.ui.theme.isDarkTheme
+import dev.kyralabs.pingogram.core.ui.glass.GlassSampling
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
+import dev.kyralabs.pingogram.core.ui.glass.canonicalGlass
 import dev.kyralabs.pingogram.core.ui.transition.isReducedMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Stage 7.0 评论抽屉（参考图 media-ref-douyin-comments）：下半屏**白底圆角、不用液态玻璃**
- * （特皮规格明示；与 2026-12-31 UI 审计 UI-01 的玻璃化建议冲突，保留白底待特皮拍板，
- * 本轮只修暗色适配与硬编码色），标题「评论 N」+ 关闭 X，列表头像/名字/文本/图片缩略/时间，底部输入框
+ * Stage 10.2 评论抽屉：下半屏 canonicalGlass（GlassTint.Sheet 薄 tint 真折射零描边，
+ * 采样视频 Half 档），不再纯白扁平、不用抖音硬编码色板；文字/图标走主题色。
+ * 标题「评论 N」+ 关闭 X，列表头像/名字/文本/图片缩略/时间，底部输入框
  * 「发条评论，说说你的感受」+ 发送。打开时视频继续播、不缩画面（本层只是盖在 pager 上的
  * overlay，不发暂停事件）；下拉标题区或点抽屉外关闭，且手势被本层吞掉、不误触竖滑翻页。
  *
@@ -94,7 +94,6 @@ internal fun MediaCommentsDrawer(
     val state = content.comments
     if (state is MediaCommentsState.Closed) return
     val close = { onEvent(MediaViewerEvent.CloseComments) }
-    val palette = drawerPalette()
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var reboundJob by remember { mutableStateOf<Job?>(null) }
     // Stage 9.5: the drawer used to appear at full height in one
@@ -151,7 +150,11 @@ internal fun MediaCommentsDrawer(
                 }
                 .then(if (entered) Modifier else Modifier.clearAndSetSemantics { })
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(palette.background)
+                .canonicalGlass(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    tint = GlassTint.Sheet,
+                    sampling = GlassSampling.Half,
+                )
                 // 抽屉本体吞掉点按，避免穿透到上面的关闭层。
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -163,8 +166,7 @@ internal fun MediaCommentsDrawer(
                     .align(Alignment.CenterHorizontally)
                     .padding(top = MaterialTheme.spacing.small)
                     .size(width = 32.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(palette.fill),
+                    .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.SurfaceHighest, sampling = GlassSampling.Half),
             )
             // 标题行可下拉关闭（抖音同款）；列表区滚动不与关闭手势抢。
             Row(
@@ -196,7 +198,7 @@ internal fun MediaCommentsDrawer(
                     ?: (state as? MediaCommentsState.Loaded)?.comments?.size
                 Text(
                     text = if (count != null) "评论 ${formatDouyinCount(count)}" else "评论",
-                    color = palette.text,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     modifier = Modifier.weight(1f),
                 )
@@ -208,19 +210,19 @@ internal fun MediaCommentsDrawer(
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(palette.fill),
+                        Modifier.size(36.dp).canonicalGlass(shape = CircleShape, tint = GlassTint.Surface, sampling = GlassSampling.Half),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(UiR.drawable.ic_close),
                             contentDescription = "关闭评论",
-                            tint = palette.text,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(MaterialTheme.sizes.inlineIcon),
                         )
                     }
                 }
             }
-            HorizontalDivider(color = palette.divider)
+            HorizontalDivider()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state) {
                     MediaCommentsState.Loading -> DelayedLoadingIndicator(
@@ -274,52 +276,45 @@ internal fun MediaCommentsDrawer(
 /** 加载失败态（Stage 7.3）：错误文案+重试钮，区别于「作者未开启评论」。 */
 @Composable
 private fun DrawerError(onRetry: () -> Unit) {
-    val palette = drawerPalette()
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(text = "评论加载失败", color = palette.secondary, style = MaterialTheme.typography.bodyLarge)
+        Text(text = "评论加载失败", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         Box(
             Modifier
                 .padding(top = MaterialTheme.spacing.medium)
-                .clip(RoundedCornerShape(50))
-                .background(DrawerAccent)
+                .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.Primary, sampling = GlassSampling.Half)
                 .clickable(role = Role.Button, onClickLabel = "重试加载评论") { onRetry() }
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = "重试", color = Color.White, style = MaterialTheme.typography.labelLargeEmphasized)
+            Text(text = "重试", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLargeEmphasized)
         }
     }
 }
 
 @Composable
 private fun DrawerHint(text: String) {
-    val palette = drawerPalette()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = text, color = palette.secondary, style = MaterialTheme.typography.bodyLarge)
+        Text(text = text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 /** 一条评论：头像 + 名字（灰）/文本（黑）/图片缩略/时间（灰），照参考图。 */
 @Composable
 private fun CommentRow(comment: MediaCommentItem) {
-    val palette = drawerPalette()
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.spacing.large, vertical = 10.dp),
     ) {
-        // 白底上占位圆需深色字：无头像时首字母用抽屉文字色画在灰底上
-        // （MediaAvatar 占位是白字半透明圆，在白底上看不清，UI-29）。
         Box(
             Modifier
                 .size(MaterialTheme.sizes.avatarSmall)
-                .clip(CircleShape)
-                .background(palette.avatarFill),
+                .canonicalGlass(shape = CircleShape, tint = GlassTint.Surface, sampling = GlassSampling.Half),
             contentAlignment = Alignment.Center,
         ) {
             if (comment.avatarFileId != null) {
@@ -332,18 +327,18 @@ private fun CommentRow(comment: MediaCommentItem) {
             } else {
                 Text(
                     text = comment.sender.trim().firstOrNull()?.toString() ?: "?",
-                    color = palette.text,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                 )
             }
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(text = comment.sender, color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+            Text(text = comment.sender, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             if (comment.text.isNotEmpty()) {
                 Text(
                     text = comment.text,
-                    color = palette.text,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -353,15 +348,14 @@ private fun CommentRow(comment: MediaCommentItem) {
                     Modifier
                         .padding(top = 6.dp)
                         .size(160.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.fill),
+                        .canonicalGlass(shape = RoundedCornerShape(12.dp), tint = GlassTint.Surface, sampling = GlassSampling.Half),
                 ) {
                     ViewerImage(comment.imageFileId, COMMENT_IMAGE_DECODE_PX, COMMENT_IMAGE_DECODE_PX, Modifier.fillMaxSize())
                 }
             }
             Text(
                 text = comment.date,
-                color = palette.faint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(top = MaterialTheme.spacing.extraSmall),
             )
@@ -376,7 +370,6 @@ private fun CommentInput(
     draftKey: Int,
     onSend: (String) -> Unit,
 ) {
-    val palette = drawerPalette()
     var text by remember { mutableStateOf("") }
     // A failed send hands its text back instead of eating it.
     LaunchedEffect(draftKey) {
@@ -392,7 +385,6 @@ private fun CommentInput(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(palette.background)
             .navigationBarsPadding()
             .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
@@ -400,18 +392,17 @@ private fun CommentInput(
         Box(
             Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(50))
-                .background(palette.fill)
+                .canonicalGlass(shape = RoundedCornerShape(50), tint = GlassTint.Surface, sampling = GlassSampling.Half)
                 .padding(horizontal = MaterialTheme.spacing.large, vertical = 11.dp),
         ) {
             if (text.isEmpty()) {
-                Text(text = "发条评论，说说你的感受", color = palette.secondary, style = MaterialTheme.typography.bodyLarge)
+                Text(text = "发条评论，说说你的感受", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             }
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.text),
-                cursorBrush = SolidColor(DrawerAccent),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),
                 maxLines = 3,
@@ -431,14 +422,17 @@ private fun CommentInput(
             Box(
                 Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(if (canSend) DrawerAccent else palette.fill),
+                    .canonicalGlass(
+                        shape = CircleShape,
+                        tint = if (canSend) GlassTint.Primary else GlassTint.Surface,
+                        sampling = GlassSampling.Half,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(UiR.drawable.ic_send_filled),
                     contentDescription = "发送评论",
-                    tint = if (canSend) Color.White else palette.faint,
+                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -446,46 +440,5 @@ private fun CommentInput(
     }
 }
 
-/**
- * The drawer's own palette: the owner's white sheet in light mode, a dark sheet
- * in dark mode (the drawer used to stay white-on-black-text at night). The
- * Douyin red accent is kept in both. Not liquid glass — see the file doc; that
- * conflict with the UI audit is the owner's to settle.
- */
-private class DrawerPalette(
-    val background: Color,
-    val text: Color,
-    val secondary: Color,
-    val faint: Color,
-    val fill: Color,
-    val divider: Color,
-    val avatarFill: Color,
-)
-
-@Composable
-private fun drawerPalette(): DrawerPalette =
-    if (isDarkTheme()) {
-        DrawerPalette(
-            background = Color(0xFF1C1C1E),
-            text = Color(0xFFF5F5F7),
-            secondary = Color(0xFFA7A7AD),
-            faint = Color(0xFF8E8E93),
-            fill = Color(0xFF2C2C2E),
-            divider = Color(0xFF2C2C2E),
-            avatarFill = Color(0xFF3A3A3C),
-        )
-    } else {
-        DrawerPalette(
-            background = Color.White,
-            text = Color(0xFF161823),
-            secondary = Color(0xFF8A8B91),
-            faint = Color(0xFFB0B1B7),
-            fill = Color(0xFFF1F1F2),
-            divider = Color(0xFFF1F1F2),
-            avatarFill = Color(0xFFE8E8EA),
-        )
-    }
-
-private val DrawerAccent = Color(0xFFFE2C55)
 
 private const val COMMENT_IMAGE_DECODE_PX = 480

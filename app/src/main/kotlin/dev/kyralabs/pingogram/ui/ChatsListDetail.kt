@@ -1,12 +1,8 @@
 package dev.kyralabs.pingogram.ui
 
-import dev.kyralabs.pingogram.core.ui.glass.glassAuroraBackground
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -77,7 +73,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.min
-import dev.kyralabs.pingogram.core.ui.R as UiR
 
 /**
  * The Chats tab as Material's list-detail canonical layout (`docs/ARCHITECTURE.md`, Navigation; `docs/DESIGN_SYSTEM.md`
@@ -223,7 +218,9 @@ internal fun ChatsListDetail(
                 savedMessages = chatId == savedMessagesChat,
             )
         },
-        modifier = if (twoPanes) modifier.glassAuroraBackground() else modifier,
+        // Stage 10.2: no gradient layer layer between the panes; the shell's
+        // wallpaper (or plain surface) shows through the pane gaps.
+        modifier = modifier,
     ) {
         NavigableListDetailPaneScaffold(
             navigator = navigator,

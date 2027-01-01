@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.kyralabs.pingogram.core.ui.component.Avatar
+import dev.kyralabs.pingogram.core.ui.glass.GlassTint
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreview
 import dev.kyralabs.pingogram.core.ui.preview.PingogramPreviews
 import dev.kyralabs.pingogram.core.ui.sticker.EmojiStatus
@@ -143,6 +144,8 @@ internal fun ChatListItem(
             onLongClickLabel = onLongClickLabel,
             shapes = listItemShapes(rounded = selected || open || dragged, segment = segment),
             colors = listItemColors(selected || open, grouped = segment != null),
+            // Selected/open rows take the selected glass, as contact rows do.
+            glassTint = if (selected || open) GlassTint.Selected else GlassTint.ChatRow,
             contentPadding = contentPadding,
             content = headline,
         )
