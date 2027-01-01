@@ -147,7 +147,7 @@ private fun profileGlassTint(profileColor: Int?): GlassTint? =
     } else {
         GlassTint.bubbleHue(
             index = (LocalProfileHues.current[profileColor] ?: profileColor)
-                .coerceIn(0, MaterialTheme.pingogramColors.senderHues.lastIndex),
+                .coerceIn(0, MaterialTheme.pingogramColors.senderHues.size - 1),
             vivid = false,
         )
     }
@@ -268,7 +268,10 @@ private fun rememberPatternInk(header: ProfileHeader): ColorProducer? {
         ) {
             null
         } else {
-            profileHue(header.profileColor).ink
+            MaterialTheme.pingogramColors.senderHues[
+                (LocalProfileHues.current[header.profileColor] ?: header.profileColor)
+                    .coerceIn(0, MaterialTheme.pingogramColors.senderHues.size - 1),
+            ].ink
         }
     return remember(ink) { ink?.let { color -> ColorProducer { color } } }
 }
