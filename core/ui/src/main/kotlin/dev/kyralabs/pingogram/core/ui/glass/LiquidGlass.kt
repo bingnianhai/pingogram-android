@@ -966,9 +966,12 @@ private fun requestCustomBackgroundDecode(context: Context, uri: Uri?, force: Bo
             return
         }
     }
+    // uri == null already returned inside the lock above; bind a
+    // non-null local for the coroutine (no smart cast across it).
+    val targetUri = uri ?: return
     val appContext = context.applicationContext
     customBackgroundScope.launch {
-        val decoded = decodeCustomBackground(appContext, uri)
+        val decoded = decodeCustomBackground(appContext, targetUri)
         // Land on the main thread: the state write that repaints
         // every background is then an ordinary main-thread snapshot
         // write, applied with the next frame — never dependent on
@@ -987,9 +990,9 @@ private fun requestCustomBackgroundDecode(context: Context, uri: Uri?, force: Bo
                     // of transparent sheets over a white layer.
                     GlassSettings.customBackgroundState =
                         CustomBackgroundState(
-                            uri = uri,
+                            uri = targetUri,
                             bitmap = decoded,
-                            bitmapUri = if (decoded != null) uri else null,
+                            bitmapUri = if (decoded != null) targetUri else null,
                             failed = decoded == null,
                         )
                 }
