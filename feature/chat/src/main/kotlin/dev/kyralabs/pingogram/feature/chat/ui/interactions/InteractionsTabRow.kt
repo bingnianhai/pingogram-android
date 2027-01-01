@@ -92,7 +92,9 @@ internal fun InteractionsTabRow(
                         shapes = connectedShapes(index, tabs.lastIndex),
                         interactionSource = interactionSource,
                     ) {
-                        val color = if (isSelected) colors.checkedContentColor else colors.contentColor
+                        val color =
+                            if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurface
                         TabLabel(item, isSelected) { color }
                     }
                 },

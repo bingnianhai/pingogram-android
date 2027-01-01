@@ -59,6 +59,7 @@ import dev.kyralabs.pingogram.core.ui.theme.spacing
 import dev.kyralabs.pingogram.feature.chat.R
 import dev.kyralabs.pingogram.feature.chat.ui.ReminderEvent
 import dev.kyralabs.pingogram.feature.chat.ui.composer.ScheduleDialog
+import dev.kyralabs.pingogram.feature.chat.ui.chatGlass
 import dev.kyralabs.pingogram.feature.chat.ui.chatGlassFieldColors
 import java.time.Instant
 import dev.kyralabs.pingogram.core.ui.R as UiR
