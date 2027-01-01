@@ -30,6 +30,8 @@ import dev.kyralabs.pingogram.core.ui.theme.pageEnter
 import dev.kyralabs.pingogram.core.ui.theme.pageExit
 import dev.kyralabs.pingogram.core.ui.theme.pagePopEnter
 import dev.kyralabs.pingogram.core.ui.theme.pagePopExit
+import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopEnter
+import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopExit
 import dev.kyralabs.pingogram.core.ui.transition.ProvideNavAnimatedVisibilityScope
 import dev.kyralabs.pingogram.core.ui.transition.ProvideSharedTransitionScope
 import dev.kyralabs.pingogram.feature.auth.navigation.authScreen
@@ -107,12 +109,13 @@ internal fun PingogramNavHost(
         exitTransition = { exit() },
         popEnterTransition = { popEnter() },
         popExitTransition = { popExit() },
-        // The predictive gesture seeks the same slide-out as the button
-        // (原路返回, 跟手), full-screen pages included.
-        predictivePopEnterTransition = { if (isTabSwitch()) EnterTransition.None else pagePopEnter() },
+        // The predictive gesture seeks the slide-out 1:1 with the finger
+        // on the linear predictive clock (PageMotion.kt), full-screen
+        // pages included; the button keeps the eased pop above.
+        predictivePopEnterTransition = { if (isTabSwitch()) EnterTransition.None else pagePredictivePopEnter() },
         predictivePopExitTransition = {
             if (isTabSwitch()) ExitTransition.None
-            else if (isPop() || initialState.destination.isFullScreen()) pagePopExit()
+            else if (isPop() || initialState.destination.isFullScreen()) pagePredictivePopExit()
             else ExitTransition.None
         },
     ) {

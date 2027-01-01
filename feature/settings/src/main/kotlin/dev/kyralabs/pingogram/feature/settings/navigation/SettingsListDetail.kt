@@ -5,6 +5,8 @@ import dev.kyralabs.pingogram.core.ui.theme.pageEnter
 import dev.kyralabs.pingogram.core.ui.theme.pageExit
 import dev.kyralabs.pingogram.core.ui.theme.pagePopEnter
 import dev.kyralabs.pingogram.core.ui.theme.pagePopExit
+import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopEnter
+import dev.kyralabs.pingogram.core.ui.theme.pagePredictivePopExit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -282,8 +284,8 @@ private fun SettingsPagePane(
             exitTransition = { pageExit() },
             popEnterTransition = { pagePopEnter() },
             popExitTransition = { pagePopExit() },
-            predictivePopEnterTransition = { pagePopEnter() },
-            predictivePopExitTransition = { pagePopExit() },
+            predictivePopEnterTransition = { pagePredictivePopEnter() },
+            predictivePopExitTransition = { pagePredictivePopExit() },
         ) {
             settingsPages(
                 onOpen = { route -> navController.navigate(route) { launchSingleTop = true } },

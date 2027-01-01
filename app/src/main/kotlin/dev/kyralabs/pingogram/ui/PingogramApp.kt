@@ -18,6 +18,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -191,6 +192,37 @@ fun PingogramApp(
     val navTransitioning by remember(visibleEntries) {
         derivedStateOf { visibleEntries.value.count { it.destination !is androidx.navigation.FloatingWindow } > 1 }
     }
+    // Stage 10.1: a predictive back to a tab reveals the floating bar
+    // from the gesture's first frame, not from the commit. The bar's
+    // own position clock starts when it becomes visible; flipping
+    // visible only on commit (currentTab) left it popping in after
+    // the page had already been dragged most of the way out. A tab
+    // entry appearing among the visible entries while the current
+    // destination does not change is exactly that seek starting (a
+    // push changes the current destination in the same frame, and
+    // the tab was visible already); cancelling removes the tab entry
+    // again and the bar rides back out. The bar's source and look are
+    // untouched — only when the shell calls it visible.
+    var predictivePopToTab by remember { mutableStateOf(false) }
+    val previousVisibleIds = remember { arrayOf<Set<String>>(emptySet()) }
+    val previousCurrentId = remember { arrayOf<String?>(null) }
+    SideEffect {
+        val visible = visibleEntries.value
+        val tabVisible = visible.any { it.destination.topLevelDestination() != null }
+        val currentId = currentEntry.value?.id
+        predictivePopToTab = when {
+            currentTab != null -> false
+            !tabVisible -> false
+            predictivePopToTab -> true
+            else ->
+                previousCurrentId[0] == currentId &&
+                    visible.any {
+                        it.destination.topLevelDestination() != null && it.id !in previousVisibleIds[0]
+                    }
+        }
+        previousVisibleIds[0] = visible.map { it.id }.toSet()
+        previousCurrentId[0] = currentId
+    }
     // The tab the user is on: the current destination, or while screens pushed on top of a tab hide the floating bar,
     // that tab. A plain holder rather than state: the shell recomposes whenever the current tab changes.
     val lastTab = remember { LastTab() }
@@ -334,7 +366,9 @@ fun PingogramApp(
                         }
                         // Compact windows only: composed there even while hidden (FloatingNavigationBar).
                         if (floatingBar) {
-                            val barVisible = showNavigation && currentTab != null && !navigationBarVisibility.isHidden
+                            val barVisible = showNavigation &&
+                                (currentTab != null || predictivePopToTab) &&
+                                !navigationBarVisibility.isHidden
                             // What plays (NA-01), above the bar while it shows; the tabs' content clears it.
                             CompositionLocalProvider(LocalGlassBackdrop provides contentBackdrop) {
                                 nowPlaying.AboveBar(barVisible, Modifier.align(Alignment.BottomCenter))

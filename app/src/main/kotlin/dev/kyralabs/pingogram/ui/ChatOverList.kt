@@ -2,6 +2,8 @@ package dev.kyralabs.pingogram.ui
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -25,6 +27,7 @@ import dev.kyralabs.pingogram.core.ui.component.CoveringPanes
 import dev.kyralabs.pingogram.core.ui.component.CoveringPanesState
 import dev.kyralabs.pingogram.core.ui.component.HideNavigationBar
 import dev.kyralabs.pingogram.core.ui.component.NavigationBarGestureReveal
+import dev.kyralabs.pingogram.core.ui.theme.PAGE_POP_MS
 import dev.kyralabs.pingogram.core.ui.trace.CloseChatTrace
 import dev.kyralabs.pingogram.core.ui.trace.tracedDisposal
 import kotlin.coroutines.cancellation.CancellationException
@@ -33,6 +36,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * The conversation a tap in the chat list opens with one pane (`docs/adr/0049-chat-list-under-the-conversation.md`):
@@ -113,11 +117,29 @@ internal class ChatOverList(
     fun close(gesture: Boolean = false) {
         val chatId = saved.value ?: return
         returning?.cancel()
+        // Where the finger released the cover, read before it leaves:
+        // the committed way out is timed by the distance left, below.
+        val released = if (gesture) panes.barReveal() else 0f
         CloseChatTrace.begin()
         saved.value = null
         listWaits = false
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            panes.uncover(if (gesture) springs.value.gestureExit else springs.value.exit)
+            // Stage 10.1: a committed gesture continues at the finger's
+            // own mapping — linear, timed by the fraction still to
+            // travel. The full eased pop clock from wherever the finger
+            // let go made the cover crawl the last stretch (or race,
+            // released early): the incoherent predictive back the owner
+            // recorded. The button keeps the eased pop.
+            panes.uncover(
+                if (gesture) {
+                    tween(
+                        durationMillis = (PAGE_POP_MS * (1f - released)).roundToInt().coerceAtLeast(1),
+                        easing = LinearEasing,
+                    )
+                } else {
+                    springs.value.exit
+                },
+            )
         }
         scope.launch {
             withFrameNanos { }
@@ -157,7 +179,17 @@ internal class ChatOverList(
      * cancelled back does (`docs/DESIGN_SYSTEM.md` §5), rather than in one frame.
      */
     fun cancelBack() {
-        returning = scope.launch { panes.cancelBack(springs.value.enter) }
+        // Back the way the finger came: linear, timed by how far it
+        // had taken the cover, so cancelling neither crawls nor races.
+        val from = panes.barReveal()
+        returning = scope.launch {
+            panes.cancelBack(
+                tween(
+                    durationMillis = (PAGE_POP_MS * from).roundToInt().coerceAtLeast(1),
+                    easing = LinearEasing,
+                ),
+            )
+        }
     }
 
     /** The motion scheme's springs it moves on: shared axis X's, and the gesture's fade as it leaves. */
@@ -167,7 +199,6 @@ internal class ChatOverList(
         // the cover stops taking touches from its first frame (CoverLayer),
         // so the list is scrollable immediately, not after the spring settles.
         val exit: AnimationSpec<Float>,
-        val gestureExit: AnimationSpec<Float>,
         val instant: AnimationSpec<Float>,
     )
 }
@@ -192,7 +223,6 @@ internal fun rememberChatOverList(
             ChatOverList.Springs(
                 enter = dev.kyralabs.pingogram.core.ui.theme.pagePushProgressSpec,
                 exit = dev.kyralabs.pingogram.core.ui.theme.pagePopProgressSpec,
-                gestureExit = dev.kyralabs.pingogram.core.ui.theme.pagePopProgressSpec,
                 instant = snap(),
             )
         }
